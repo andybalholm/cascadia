@@ -18,7 +18,7 @@ func init() {
 	specialCharReplacer = strings.NewReplacer(pairs...)
 }
 
-// escape escapes special characters in an ID or class name.
+// escape escapes special characters in an identifier (tag, attribute, ID or class name).
 func escape(s string) string {
 	if len(s) > 0 && '0' <= s[0] && s[0] <= '9' {
 		return fmt.Sprintf(`\%x %s`, s[0], specialCharReplacer.Replace(s[1:]))
@@ -27,7 +27,7 @@ func escape(s string) string {
 }
 
 func (c tagSelector) String() string {
-	return c.tag
+	return escape(c.tag)
 }
 
 func (c idSelector) String() string {
@@ -61,7 +61,7 @@ func (c attrSelector) String() string {
 		ignoreCase = " i"
 	}
 
-	return fmt.Sprintf(`[%s%s%s%s]`, c.key, c.operation, val, ignoreCase)
+	return fmt.Sprintf(`[%s%s%s%s]`, escape(c.key), c.operation, val, ignoreCase)
 }
 
 func (c relativePseudoClassSelector) String() string {
