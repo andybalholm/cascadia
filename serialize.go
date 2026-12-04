@@ -19,11 +19,21 @@ func init() {
 }
 
 // escape escapes special characters in an identifier (tag, attribute, ID or class name).
+// A leading digit and control characters (including whitespace) are written as
+// hex escapes, since a backslash in front of them does not escape them.
 func escape(s string) string {
-	if len(s) > 0 && '0' <= s[0] && s[0] <= '9' {
-		return fmt.Sprintf(`\%x %s`, s[0], specialCharReplacer.Replace(s[1:]))
+	var b strings.Builder
+	start := 0
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c < 0x20 || c == 0x7f || i == 0 && '0' <= c && c <= '9' {
+			b.WriteString(specialCharReplacer.Replace(s[start:i]))
+			fmt.Fprintf(&b, `\%x `, c)
+			start = i + 1
+		}
 	}
-	return specialCharReplacer.Replace(s)
+	b.WriteString(specialCharReplacer.Replace(s[start:]))
+	return b.String()
 }
 
 func (c tagSelector) String() string {
@@ -165,7 +175,7 @@ func (c linkPseudoClassSelector) String() string {
 }
 
 func (c langPseudoClassSelector) String() string {
-	return fmt.Sprintf(":lang(%s)", c.lang)
+	return fmt.Sprintf(":lang(%s)", escape(c.lang))
 }
 
 func (c neverMatchSelector) String() string {
