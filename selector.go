@@ -443,8 +443,12 @@ func (s neverMatchSelector) Match(n *html.Node) bool {
 	return false
 }
 
+// Specificity returns the specificity of the pseudo-class. A selector that
+// cannot match in a static document still counts as a pseudo-class, so it
+// contributes one to the second column, like :hover or :visited do in the
+// specificity rules of CSS Selectors Level 4.
 func (s neverMatchSelector) Specificity() Specificity {
-	return Specificity{0, 0, 0}
+	return Specificity{0, 1, 0}
 }
 
 func (c neverMatchSelector) PseudoElement() string {
