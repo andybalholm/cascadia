@@ -86,3 +86,40 @@ func TestParseString(t *testing.T) {
 		}
 	}
 }
+
+func TestParseEmptyRegex(t *testing.T) {
+	// An empty regular expression used to be rejected only when it was at the
+	// end of the selector, so whether it parsed depended on what followed it.
+	for _, sel := range []string{
+		`:matches()`,
+		`:matches() `,
+		`:matches() p`,
+		`p:matches( ) div`,
+		`:matchesOwn()`,
+		`:matchesOwn(), p`,
+		`[href#=]`,
+		`[href#=] a`,
+		`[href#= ], p`,
+	} {
+		if _, err := ParseGroup(sel); err == nil {
+			t.Errorf("ParseGroup(%q) succeeded, want an error for the empty regular expression", sel)
+		}
+	}
+
+	for _, sel := range []string{
+		`:matches(a)`,
+		`:matches(a) p`,
+		`:matchesOwn(^$)`,
+		`[href#=a]`,
+		`[href#=()] a`,
+	} {
+		s, err := ParseGroup(sel)
+		if err != nil {
+			t.Errorf("ParseGroup(%q): %v", sel, err)
+			continue
+		}
+		if _, err := ParseGroup(s.String()); err != nil {
+			t.Errorf("ParseGroup(%q).String() = %q does not parse: %v", sel, s.String(), err)
+		}
+	}
+}
