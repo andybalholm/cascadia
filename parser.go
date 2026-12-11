@@ -225,7 +225,7 @@ loop:
 // unmatched closing ')' or ']' which is not consumed
 func (p *parser) parseRegex() (rx *regexp.Regexp, err error) {
 	i := p.i
-	if len(p.s) < i+2 {
+	if i >= len(p.s) {
 		return nil, errors.New("expected regular expression, found EOF instead")
 	}
 
@@ -249,6 +249,9 @@ loop:
 
 	if i >= len(p.s) {
 		return nil, errors.New("EOF in regular expression")
+	}
+	if i == p.i {
+		return nil, fmt.Errorf("expected regular expression, found %c instead", p.s[i])
 	}
 	rx, err = regexp.Compile(p.s[p.i:i])
 	p.i = i
