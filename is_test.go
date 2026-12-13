@@ -52,6 +52,20 @@ func TestIsWhereMatch(t *testing.T) {
 		{":is()", ""},
 		{":where(:unknown)", ""},
 		{":is( .x , .y )", "p1 s1 e1 p3"},
+		// Comments inside a dropped forgiving-selector argument must be skipped.
+		{`:is(:unknown /* ) */, #p1)`, "p1"},
+		{`:where(:unknown /* ) */, #p1)`, "p1"},
+		{`:is(:unknown /* ( */, #p1)`, "p1"},
+		{`:is(:unknown /* [ */, #p1)`, "p1"},
+		{`:is(:unknown /* " */, #p1)`, "p1"},
+		{`:is(:unknown /* ' */, #p1)`, "p1"},
+		{`:is(:unknown /* \ */, #p1)`, "p1"},
+		{`:is(:unknown /* , #p2, */ #p3, #p1)`, "p1"},
+		{`:is(:unknown(a /* ) */, b), #p1)`, "p1"},
+		{`:is(:unknown("/*") /* ) */, #p1)`, "p1"},
+		{`:is(:unknown /*\*/, #p1)`, "p1"},
+		{`:is(:unknown /**/)`, ""},
+		{`:is(p::before /* ) */, #p1)`, "p1"},
 	}
 	for _, tc := range tests {
 		if got := matchIDs(t, doc, tc.sel); got != tc.ids {
@@ -97,6 +111,8 @@ func TestIsWhereSerialize(t *testing.T) {
 		{":where(div > p)", ":where(div > p)"},
 		{":is(.x, :unknown, p)", ":is(.x, p)"},
 		{":is()", ":is()"},
+		{`:is(:unknown /* ) */, #p1)`, `:is(#p1)`},
+		{`:is(:unknown /* , #p2, */ #p3, #p1)`, `:is(#p1)`},
 	}
 	for _, tc := range tests {
 		s, err := Parse(tc.sel)
@@ -111,7 +127,8 @@ func TestIsWhereSerialize(t *testing.T) {
 }
 
 func TestIsWhereInvalid(t *testing.T) {
-	for _, sel := range []string{":is", ":is(.x", ":where(.x, (", ":is(\"a)", ":is(.x, [, #p3)"} {
+	for _, sel := range []string{`:is`, `:is(.x`, `:where(.x, (`, `:is("a)`, `:is(.x, [, #p3)`,
+		`:is(:unknown /* , #p1)`, `:is(.x, :unknown /* )`} {
 		if _, err := Parse(sel); err == nil {
 			t.Errorf("%q should not compile", sel)
 		}

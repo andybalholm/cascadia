@@ -1021,7 +1021,8 @@ func (p *parser) parseForgivingSelectorGroup() (SelectorGroup, error) {
 }
 
 // skipSelectorArgument advances to the next ',' or ')' that is not nested in
-// parentheses, brackets or a string. It returns false if there is none.
+// parentheses, brackets, a string or a comment. It returns false if there is
+// none, including when a comment is left unterminated.
 func (p *parser) skipSelectorArgument() bool {
 	var closers []byte
 	for p.i < len(p.s) {
@@ -1029,6 +1030,13 @@ func (p *parser) skipSelectorArgument() bool {
 		switch {
 		case c == '\\':
 			p.i++
+		case c == '/' && strings.HasPrefix(p.s[p.i:], "/*"):
+			end := strings.Index(p.s[p.i+len("/*"):], "*/")
+			if end == -1 {
+				return false
+			}
+			p.i += end + len("/**/")
+			continue
 		case c == '"' || c == '\'':
 			if _, err := p.parseString(); err != nil {
 				return false
