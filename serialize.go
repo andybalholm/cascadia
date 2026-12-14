@@ -67,10 +67,13 @@ func (c attrSelector) String() string {
 
 	ignoreCase := ""
 
-	if c.insensitive {
-		ignoreCase = " i"
-	} else if c.sensitive {
-		ignoreCase = " s"
+	// write the flag only where it differs from the default for the attribute
+	if c.operation != "" && c.insensitive != htmlCaseInsensitiveAttributes[c.key] {
+		if c.insensitive {
+			ignoreCase = " i"
+		} else {
+			ignoreCase = " s"
+		}
 	}
 
 	return fmt.Sprintf(`[%s%s%s%s]`, escape(c.key), c.operation, val, ignoreCase)

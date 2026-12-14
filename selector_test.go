@@ -180,10 +180,11 @@ var selectorTests = []selectorTest{
 		},
 	},
 	{
-		`<svg><g type="Foo"></g></svg><b type="Foo">`,
-		`[type="foo"]`,
+		`<input type="CheckBox"><input type="checkbox">`,
+		`input[type="checkbox" i]`,
 		[]string{
-			`<b type="Foo"></b>`,
+			`<input type="CheckBox"/>`,
+			`<input type="checkbox"/>`,
 		},
 	},
 	{
