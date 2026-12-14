@@ -156,6 +156,36 @@ var selectorTests = []selectorTest{
 		`div[class="red" S]`,
 		[]string{},
 	},
+	// HTML compares the values of some attributes, such as type and lang,
+	// without ASCII case, unless the selector has the s flag.
+	{
+		`<input type="CheckBox"><input type="text">`,
+		`input[type="checkbox"]`,
+		[]string{
+			`<input type="CheckBox"/>`,
+		},
+	},
+	{
+		`<input type="CheckBox"><input type="checkbox">`,
+		`input[type="checkbox" s]`,
+		[]string{
+			`<input type="checkbox"/>`,
+		},
+	},
+	{
+		`<p lang="EN-us"></p><p lang="fr">`,
+		`p[lang|="en"]`,
+		[]string{
+			`<p lang="EN-us"></p>`,
+		},
+	},
+	{
+		`<svg><g type="Foo"></g></svg><b type="Foo">`,
+		`[type="foo"]`,
+		[]string{
+			`<b type="Foo"></b>`,
+		},
+	},
 	{
 		`<p title="FooBar"><p title="foobar">`,
 		`p[title^="Foo" s]`,

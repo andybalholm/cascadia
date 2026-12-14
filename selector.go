@@ -266,6 +266,35 @@ type attrSelector struct {
 	key, val, operation string
 	regexp              *regexp.Regexp
 	insensitive         bool
+	sensitive           bool // the selector has the 's' flag
+}
+
+// htmlCaseInsensitiveAttributes lists the attributes whose values attribute
+// selectors compare ASCII case-insensitively on HTML elements, unless the
+// selector has the 's' flag. See
+// https://html.spec.whatwg.org/multipage/semantics-other.html#case-sensitivity-of-selectors
+var htmlCaseInsensitiveAttributes = map[string]bool{
+	"accept": true, "accept-charset": true, "align": true, "alink": true,
+	"axis": true, "bgcolor": true, "charset": true, "checked": true,
+	"clear": true, "codetype": true, "color": true, "compact": true,
+	"declare": true, "defer": true, "dir": true, "direction": true,
+	"disabled": true, "enctype": true, "face": true, "frame": true,
+	"hreflang": true, "http-equiv": true, "lang": true, "language": true,
+	"link": true, "media": true, "method": true, "multiple": true,
+	"nohref": true, "noresize": true, "noshade": true, "nowrap": true,
+	"readonly": true, "rel": true, "rev": true, "rules": true,
+	"scope": true, "scrolling": true, "selected": true, "shape": true,
+	"target": true, "text": true, "type": true, "valign": true,
+	"valuetype": true, "vlink": true,
+}
+
+// ignoreCase reports whether the attribute value comparison for n should
+// ignore ASCII case.
+func (t attrSelector) ignoreCase(n *html.Node) bool {
+	if t.insensitive {
+		return true
+	}
+	return !t.sensitive && n.Namespace == "" && htmlCaseInsensitiveAttributes[t.key]
 }
 
 // Matches elements by attribute value.
@@ -274,20 +303,20 @@ func (t attrSelector) Match(n *html.Node) bool {
 	case "":
 		return matchAttribute(n, t.key, func(string) bool { return true })
 	case "=":
-		return matchAttribute(n, t.key, func(s string) bool { return matchInsensitiveValue(s, t.val, t.insensitive) })
+		return matchAttribute(n, t.key, func(s string) bool { return matchInsensitiveValue(s, t.val, t.ignoreCase(n)) })
 	case "!=":
-		return attributeNotEqualMatch(t.key, t.val, n, t.insensitive)
+		return attributeNotEqualMatch(t.key, t.val, n, t.ignoreCase(n))
 	case "~=":
 		// matches elements where the attribute named key is a whitespace-separated list that includes val.
-		return matchAttribute(n, t.key, func(s string) bool { return matchInclude(t.val, s, t.insensitive) })
+		return matchAttribute(n, t.key, func(s string) bool { return matchInclude(t.val, s, t.ignoreCase(n)) })
 	case "|=":
-		return attributeDashMatch(t.key, t.val, n, t.insensitive)
+		return attributeDashMatch(t.key, t.val, n, t.ignoreCase(n))
 	case "^=":
-		return attributePrefixMatch(t.key, t.val, n, t.insensitive)
+		return attributePrefixMatch(t.key, t.val, n, t.ignoreCase(n))
 	case "$=":
-		return attributeSuffixMatch(t.key, t.val, n, t.insensitive)
+		return attributeSuffixMatch(t.key, t.val, n, t.ignoreCase(n))
 	case "*=":
-		return attributeSubstringMatch(t.key, t.val, n, t.insensitive)
+		return attributeSubstringMatch(t.key, t.val, n, t.ignoreCase(n))
 	case "#=":
 		return attributeRegexMatch(t.key, t.regexp, n)
 	default:
