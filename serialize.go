@@ -69,6 +69,8 @@ func (c attrSelector) String() string {
 
 	if c.insensitive {
 		ignoreCase = " i"
+	} else if c.sensitive {
+		ignoreCase = " s"
 	}
 
 	return fmt.Sprintf(`[%s%s%s%s]`, escape(c.key), c.operation, val, ignoreCase)
