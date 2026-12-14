@@ -266,12 +266,11 @@ type attrSelector struct {
 	key, val, operation string
 	regexp              *regexp.Regexp
 	insensitive         bool
-	sensitive           bool // the selector has the 's' flag
 }
 
 // htmlCaseInsensitiveAttributes lists the attributes whose values attribute
-// selectors compare ASCII case-insensitively on HTML elements, unless the
-// selector has the 's' flag. See
+// selectors compare ASCII case-insensitively, unless the selector has the
+// 's' flag. The parser uses it to set attrSelector.insensitive. See
 // https://html.spec.whatwg.org/multipage/semantics-other.html#case-sensitivity-of-selectors
 var htmlCaseInsensitiveAttributes = map[string]bool{
 	"accept": true, "accept-charset": true, "align": true, "alink": true,
@@ -288,35 +287,26 @@ var htmlCaseInsensitiveAttributes = map[string]bool{
 	"valuetype": true, "vlink": true,
 }
 
-// ignoreCase reports whether the attribute value comparison for n should
-// ignore ASCII case.
-func (t attrSelector) ignoreCase(n *html.Node) bool {
-	if t.insensitive {
-		return true
-	}
-	return !t.sensitive && n.Namespace == "" && htmlCaseInsensitiveAttributes[t.key]
-}
-
 // Matches elements by attribute value.
 func (t attrSelector) Match(n *html.Node) bool {
 	switch t.operation {
 	case "":
 		return matchAttribute(n, t.key, func(string) bool { return true })
 	case "=":
-		return matchAttribute(n, t.key, func(s string) bool { return matchInsensitiveValue(s, t.val, t.ignoreCase(n)) })
+		return matchAttribute(n, t.key, func(s string) bool { return matchInsensitiveValue(s, t.val, t.insensitive) })
 	case "!=":
-		return attributeNotEqualMatch(t.key, t.val, n, t.ignoreCase(n))
+		return attributeNotEqualMatch(t.key, t.val, n, t.insensitive)
 	case "~=":
 		// matches elements where the attribute named key is a whitespace-separated list that includes val.
-		return matchAttribute(n, t.key, func(s string) bool { return matchInclude(t.val, s, t.ignoreCase(n)) })
+		return matchAttribute(n, t.key, func(s string) bool { return matchInclude(t.val, s, t.insensitive) })
 	case "|=":
-		return attributeDashMatch(t.key, t.val, n, t.ignoreCase(n))
+		return attributeDashMatch(t.key, t.val, n, t.insensitive)
 	case "^=":
-		return attributePrefixMatch(t.key, t.val, n, t.ignoreCase(n))
+		return attributePrefixMatch(t.key, t.val, n, t.insensitive)
 	case "$=":
-		return attributeSuffixMatch(t.key, t.val, n, t.ignoreCase(n))
+		return attributeSuffixMatch(t.key, t.val, n, t.insensitive)
 	case "*=":
-		return attributeSubstringMatch(t.key, t.val, n, t.ignoreCase(n))
+		return attributeSubstringMatch(t.key, t.val, n, t.insensitive)
 	case "#=":
 		return attributeRegexMatch(t.key, t.regexp, n)
 	default:
