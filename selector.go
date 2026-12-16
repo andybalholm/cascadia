@@ -265,12 +265,13 @@ func (c idSelector) PseudoElement() string {
 type attrSelector struct {
 	key, val, operation string
 	regexp              *regexp.Regexp
-	insensitive         bool
+	insensitive         bool // the selector carries the 'i' flag
+	htmlInsensitive     bool // the attribute is one HTML compares without case
 }
 
 // htmlCaseInsensitiveAttributes lists the attributes whose values attribute
-// selectors compare ASCII case-insensitively, unless the selector has the
-// 's' flag. The parser uses it to set attrSelector.insensitive. See
+// selectors compare ASCII case-insensitively on HTML elements, unless the
+// selector has the 's' flag. The parser uses it to set attrSelector.htmlInsensitive. See
 // https://html.spec.whatwg.org/multipage/semantics-other.html#case-sensitivity-of-selectors
 var htmlCaseInsensitiveAttributes = map[string]bool{
 	"accept": true, "accept-charset": true, "align": true, "alink": true,
@@ -287,26 +288,33 @@ var htmlCaseInsensitiveAttributes = map[string]bool{
 	"valuetype": true, "vlink": true,
 }
 
+// ignoreCase reports whether the value comparison for n ignores ASCII case.
+// The HTML default only applies to HTML elements: on elements in other
+// namespaces, such as SVG, attribute values are compared case-sensitively.
+func (t attrSelector) ignoreCase(n *html.Node) bool {
+	return t.insensitive || (t.htmlInsensitive && n.Namespace == "")
+}
+
 // Matches elements by attribute value.
 func (t attrSelector) Match(n *html.Node) bool {
 	switch t.operation {
 	case "":
 		return matchAttribute(n, t.key, func(string) bool { return true })
 	case "=":
-		return matchAttribute(n, t.key, func(s string) bool { return matchInsensitiveValue(s, t.val, t.insensitive) })
+		return matchAttribute(n, t.key, func(s string) bool { return matchInsensitiveValue(s, t.val, t.ignoreCase(n)) })
 	case "!=":
-		return attributeNotEqualMatch(t.key, t.val, n, t.insensitive)
+		return attributeNotEqualMatch(t.key, t.val, n, t.ignoreCase(n))
 	case "~=":
 		// matches elements where the attribute named key is a whitespace-separated list that includes val.
-		return matchAttribute(n, t.key, func(s string) bool { return matchInclude(t.val, s, t.insensitive) })
+		return matchAttribute(n, t.key, func(s string) bool { return matchInclude(t.val, s, t.ignoreCase(n)) })
 	case "|=":
-		return attributeDashMatch(t.key, t.val, n, t.insensitive)
+		return attributeDashMatch(t.key, t.val, n, t.ignoreCase(n))
 	case "^=":
-		return attributePrefixMatch(t.key, t.val, n, t.insensitive)
+		return attributePrefixMatch(t.key, t.val, n, t.ignoreCase(n))
 	case "$=":
-		return attributeSuffixMatch(t.key, t.val, n, t.insensitive)
+		return attributeSuffixMatch(t.key, t.val, n, t.ignoreCase(n))
 	case "*=":
-		return attributeSubstringMatch(t.key, t.val, n, t.insensitive)
+		return attributeSubstringMatch(t.key, t.val, n, t.ignoreCase(n))
 	case "#=":
 		return attributeRegexMatch(t.key, t.regexp, n)
 	default:
