@@ -173,6 +173,22 @@ var selectorTests = []selectorTest{
 		},
 	},
 	{
+		// the HTML default does not reach elements in other namespaces
+		`<svg><g type="Foo"></g></svg><b type="Foo">`,
+		`[type="foo"]`,
+		[]string{
+			`<b type="Foo"></b>`,
+		},
+	},
+	{
+		`<svg><g type="Foo"></g></svg><b type="Foo">`,
+		`[type="foo" i]`,
+		[]string{
+			`<g type="Foo"></g>`,
+			`<b type="Foo"></b>`,
+		},
+	},
+	{
 		`<p lang="EN-us"></p><p lang="fr">`,
 		`p[lang|="en"]`,
 		[]string{

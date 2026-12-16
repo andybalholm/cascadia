@@ -460,13 +460,15 @@ func (p *parser) parseAttributeSelector() (attrSelector, error) {
 	// without ASCII case distinctions, 's' asks for a case-sensitive
 	// comparison. Without a flag, HTML compares the values of some
 	// attributes, such as type and lang, without ASCII case.
-	ignoreCase := htmlCaseInsensitiveAttributes[key]
+	ignoreCase := false
+	htmlInsensitive := htmlCaseInsensitiveAttributes[key]
 	switch p.s[p.i] {
 	case 'i', 'I':
 		ignoreCase = true
+		htmlInsensitive = false
 		p.i++
 	case 's', 'S':
-		ignoreCase = false
+		htmlInsensitive = false
 		p.i++
 	}
 
@@ -482,7 +484,7 @@ func (p *parser) parseAttributeSelector() (attrSelector, error) {
 
 	switch op {
 	case "=", "!=", "~=", "|=", "^=", "$=", "*=", "#=":
-		return attrSelector{key: key, val: val, operation: op, regexp: rx, insensitive: ignoreCase}, nil
+		return attrSelector{key: key, val: val, operation: op, regexp: rx, insensitive: ignoreCase, htmlInsensitive: htmlInsensitive}, nil
 	default:
 		return attrSelector{}, fmt.Errorf("attribute operator %q is not supported", op)
 	}
