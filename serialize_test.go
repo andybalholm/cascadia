@@ -89,6 +89,28 @@ func TestSerializeEscapesPseudoClassArguments(t *testing.T) {
 	}
 }
 
+func TestSerializeRelativeSelectors(t *testing.T) {
+	for _, test := range []struct {
+		input, serialized string
+		specificity       Specificity
+	}{
+		{":has(p span, > #x + .y)", ":has(p   span, > #x + .y)", Specificity{1, 1, 0}},
+		{":haschild(body p)", ":haschild(body   p)", Specificity{0, 0, 2}},
+		{":haschild(> body p)", ":haschild(> body   p)", Specificity{0, 0, 2}},
+	} {
+		sel, err := Parse(test.input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := sel.String(); got != test.serialized {
+			t.Errorf("%s serialized as %q, want %q", test.input, got, test.serialized)
+		}
+		if got := sel.Specificity(); got != test.specificity {
+			t.Errorf("%s has specificity %v, want %v", test.input, got, test.specificity)
+		}
+	}
+}
+
 func TestSerialize(t *testing.T) {
 	var testSer []string
 	for _, test := range selectorTests {

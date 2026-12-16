@@ -714,6 +714,16 @@ var selectorTests = []selectorTest{
 		[]string{"<div><p><span></span></p></div>"},
 	},
 	{
+		"<div><section><p></p></section></div>",
+		"div:haschild(body p)",
+		[]string{},
+	},
+	{
+		"<div></div><p></p>",
+		"div:haschild(+ body p)",
+		[]string{"<div></div>"},
+	},
+	{
 		`<p id="p1">0123456789</p><p id="p2">abcdef</p><p id="p3">0123ABCD</p>`,
 		`p:matches([\d])`,
 		[]string{

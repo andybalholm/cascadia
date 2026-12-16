@@ -2,7 +2,6 @@ package cascadia
 
 import (
 	"bytes"
-	"fmt"
 	"regexp"
 	"strings"
 
@@ -23,14 +22,14 @@ func (c abstractPseudoClass) PseudoElement() string {
 	return ""
 }
 
-// relativeSelector is a selector that may start with a combinator, as used
-// inside :has() / :haschild(). combinator 0 means the implicit combinator
-// for that pseudo-class (descendant for :has, child for :haschild).
-type relativeSelector struct {
+type relativeStep struct {
 	combinator byte
 	sel        Sel
-	first      Sel
-	next       *relativeStep
+}
+
+type relativeSelector struct {
+	steps              []relativeStep
+	explicitCombinator bool
 }
 
 type relativePseudoClassSelector struct {
@@ -42,98 +41,55 @@ func (s relativePseudoClassSelector) Match(n *html.Node) bool {
 	if n.Type != html.ElementNode {
 		return false
 	}
-	switch s.name {
-	case "has", "haschild":
-		for _, r := range s.rels {
-			comb := r.combinator
-			if comb == 0 {
-				if s.name == "haschild" {
-					comb = '>'
-				} else {
-					comb = ' '
-				}
-			}
-			var next *relativeStep
-			sel := r.sel
-			if s.name == "has" {
-				sel, next = r.first, r.next
-			}
-			if matchAlongCombinator(n, comb, sel, next) {
-				return true
-			}
-		}
-		return false
-	default:
-		panic(fmt.Sprintf("unsupported relative pseudo class selector : %s", s.name))
-	}
-}
-
-type relativeStep struct {
-	combinator byte
-	sel        Sel
-	next       *relativeStep
-}
-
-func newRelativeSelector(combinator byte, sel Sel) relativeSelector {
-	relative := relativeSelector{combinator: combinator, sel: sel}
-	for {
-		combined, ok := sel.(combinedSelector)
-		if !ok {
-			relative.first = sel
-			return relative
-		}
-		relative.next = &relativeStep{combinator: combined.combinator, sel: combined.second, next: relative.next}
-		sel = combined.first
-	}
-}
-
-func matchRelativeCandidate(n *html.Node, m Matcher, next *relativeStep) bool {
-	return m.Match(n) && (next == nil || matchAlongCombinator(n, next.combinator, next.sel, next.next))
-}
-
-// matchAlongCombinator reports whether walking from n via combinator finds a
-// node that matches m.
-func matchAlongCombinator(n *html.Node, combinator byte, m Matcher, next *relativeStep) bool {
-	switch combinator {
-	case ' ':
-		return hasDescendantMatch(n, m, next)
-	case '>':
-		return hasChildMatch(n, m, next)
-	case '+':
-		for c := n.NextSibling; c != nil; c = c.NextSibling {
-			if c.Type == html.ElementNode {
-				return matchRelativeCandidate(c, m, next)
-			}
-		}
-		return false
-	case '~':
-		for c := n.NextSibling; c != nil; c = c.NextSibling {
-			if c.Type == html.ElementNode && matchRelativeCandidate(c, m, next) {
-				return true
-			}
-		}
-		return false
-	default:
-		return false
-	}
-}
-
-// hasChildMatch returns whether n has any child that matches a.
-func hasChildMatch(n *html.Node, a Matcher, next *relativeStep) bool {
-	for c := n.FirstChild; c != nil; c = c.NextSibling {
-		if matchRelativeCandidate(c, a, next) {
+	for _, r := range s.rels {
+		if matchRelativeSteps(n, r.steps) {
 			return true
 		}
 	}
 	return false
 }
 
-// hasDescendantMatch performs a depth-first search of n's descendants,
-// testing whether any of them match a. It returns true as soon as a match is
-// found, or false if no match is found.
-func hasDescendantMatch(n *html.Node, a Matcher, next *relativeStep) bool {
+func matchRelativeCandidate(n *html.Node, steps []relativeStep) bool {
+	return steps[0].sel.Match(n) && (len(steps) == 1 || matchRelativeSteps(n, steps[1:]))
+}
+
+func matchRelativeSteps(n *html.Node, steps []relativeStep) bool {
+	switch steps[0].combinator {
+	case ' ':
+		return hasDescendantMatch(n, steps)
+	case '>':
+		return hasChildMatch(n, steps)
+	case '+':
+		for c := n.NextSibling; c != nil; c = c.NextSibling {
+			if c.Type == html.ElementNode {
+				return matchRelativeCandidate(c, steps)
+			}
+		}
+		return false
+	case '~':
+		for c := n.NextSibling; c != nil; c = c.NextSibling {
+			if c.Type == html.ElementNode && matchRelativeCandidate(c, steps) {
+				return true
+			}
+		}
+		return false
+	default:
+		return false
+	}
+}
+
+func hasChildMatch(n *html.Node, steps []relativeStep) bool {
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
-		if matchRelativeCandidate(c, a, next) || (c.Type == html.ElementNode && hasDescendantMatch(c, a, next)) {
+		if matchRelativeCandidate(c, steps) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasDescendantMatch(n *html.Node, steps []relativeStep) bool {
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if matchRelativeCandidate(c, steps) || (c.Type == html.ElementNode && hasDescendantMatch(c, steps)) {
 			return true
 		}
 	}
@@ -146,7 +102,10 @@ func hasDescendantMatch(n *html.Node, a Matcher, next *relativeStep) bool {
 func (s relativePseudoClassSelector) Specificity() Specificity {
 	var max Specificity
 	for _, r := range s.rels {
-		newSpe := r.sel.Specificity()
+		var newSpe Specificity
+		for _, step := range r.steps {
+			newSpe = newSpe.Add(step.sel.Specificity())
+		}
 		if max.Less(newSpe) {
 			max = newSpe
 		}

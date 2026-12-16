@@ -82,11 +82,18 @@ func (c attrSelector) String() string {
 func (c relativePseudoClassSelector) String() string {
 	parts := make([]string, len(c.rels))
 	for i, r := range c.rels {
-		if r.combinator != 0 {
-			parts[i] = fmt.Sprintf("%s %s", string(r.combinator), r.sel.String())
-		} else {
-			parts[i] = r.sel.String()
+		var part strings.Builder
+		for j, step := range r.steps {
+			if j > 0 {
+				part.WriteByte(' ')
+			}
+			if j > 0 || r.explicitCombinator {
+				part.WriteByte(step.combinator)
+				part.WriteByte(' ')
+			}
+			part.WriteString(step.sel.String())
 		}
+		parts[i] = part.String()
 	}
 	return fmt.Sprintf(":%s(%s)", c.name, strings.Join(parts, ", "))
 }

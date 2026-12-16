@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -560,7 +561,7 @@ func (p *parser) parsePseudoclassSelector() (out Sel, pseudoElement string, err 
 		if !p.consumeParenthesis() {
 			return out, "", errExpectedParenthesis
 		}
-		rels, parseErr := p.parseRelativeSelectorGroup()
+		rels, parseErr := p.parseRelativeSelectorGroup(name)
 		if parseErr != nil {
 			return out, "", parseErr
 		}
@@ -1060,13 +1061,18 @@ func (p *parser) skipSelectorArgument() bool {
 
 // parseRelativeSelector parses a selector that may start with a combinator
 // (a relative selector, as used inside :has()).
-func (p *parser) parseRelativeSelector() (relativeSelector, error) {
+func (p *parser) parseRelativeSelector(name string) (relativeSelector, error) {
 	p.skipWhitespace()
-	var combinator byte
+	combinator := byte(' ')
+	if name == "haschild" {
+		combinator = '>'
+	}
+	var explicitCombinator bool
 	if p.i < len(p.s) {
 		switch p.s[p.i] {
 		case '+', '>', '~':
 			combinator = p.s[p.i]
+			explicitCombinator = true
 			p.i++
 			p.skipWhitespace()
 		}
@@ -1075,18 +1081,31 @@ func (p *parser) parseRelativeSelector() (relativeSelector, error) {
 	if err != nil {
 		return relativeSelector{}, err
 	}
-	return newRelativeSelector(combinator, sel), nil
+	var steps []relativeStep
+	if name == "has" {
+		for {
+			combined, ok := sel.(combinedSelector)
+			if !ok {
+				break
+			}
+			steps = append(steps, relativeStep{combinator: combined.combinator, sel: combined.second})
+			sel = combined.first
+		}
+	}
+	steps = append(steps, relativeStep{combinator: combinator, sel: sel})
+	slices.Reverse(steps)
+	return relativeSelector{steps: steps, explicitCombinator: explicitCombinator}, nil
 }
 
 // parseRelativeSelectorGroup parses a comma-separated list of relative selectors.
-func (p *parser) parseRelativeSelectorGroup() ([]relativeSelector, error) {
+func (p *parser) parseRelativeSelectorGroup(name string) ([]relativeSelector, error) {
 	if p.depth > maxParseDepth {
 		return nil, fmt.Errorf("selector nesting too deep (max %d)", maxParseDepth)
 	}
 	p.depth++
 	defer func() { p.depth-- }()
 
-	current, err := p.parseRelativeSelector()
+	current, err := p.parseRelativeSelector(name)
 	if err != nil {
 		return nil, err
 	}
@@ -1097,7 +1116,7 @@ func (p *parser) parseRelativeSelectorGroup() ([]relativeSelector, error) {
 			break
 		}
 		p.i++
-		c, err := p.parseRelativeSelector()
+		c, err := p.parseRelativeSelector(name)
 		if err != nil {
 			return nil, err
 		}
