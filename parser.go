@@ -1075,7 +1075,7 @@ func (p *parser) parseRelativeSelector() (relativeSelector, error) {
 	if err != nil {
 		return relativeSelector{}, err
 	}
-	return relativeSelector{combinator: combinator, sel: sel}, nil
+	return newRelativeSelector(combinator, sel), nil
 }
 
 // parseRelativeSelectorGroup parses a comma-separated list of relative selectors.

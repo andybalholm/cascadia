@@ -679,6 +679,41 @@ var selectorTests = []selectorTest{
 		},
 	},
 	{
+		"<div><p><span></span></p></div>",
+		"div:has(> p span)",
+		[]string{"<div><p><span></span></p></div>"},
+	},
+	{
+		"<div><p><span></span></p></div>",
+		"div:has(body span)",
+		[]string{},
+	},
+	{
+		"<div></div><!-- next --><p><span></span></p>",
+		"div:has(+ p span)",
+		[]string{"<div></div>"},
+	},
+	{
+		"<div></div><p></p><p><span></span></p>",
+		"div:has(+ p span)",
+		[]string{},
+	},
+	{
+		"<div></div><p></p><p><span></span></p>",
+		"div:has(~ p > span)",
+		[]string{"<div></div>"},
+	},
+	{
+		"<div><section></section><section><p><span></span></p></section></div>",
+		"div:has(> section + section p > span)",
+		[]string{"<div><section></section><section><p><span></span></p></section></div>"},
+	},
+	{
+		"<div><p><span></span></p></div>",
+		"div:haschild(body p)",
+		[]string{"<div><p><span></span></p></div>"},
+	},
+	{
 		`<p id="p1">0123456789</p><p id="p2">abcdef</p><p id="p3">0123ABCD</p>`,
 		`p:matches([\d])`,
 		[]string{

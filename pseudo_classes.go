@@ -29,6 +29,8 @@ func (c abstractPseudoClass) PseudoElement() string {
 type relativeSelector struct {
 	combinator byte
 	sel        Sel
+	first      Sel
+	next       *relativeStep
 }
 
 type relativePseudoClassSelector struct {
@@ -51,7 +53,12 @@ func (s relativePseudoClassSelector) Match(n *html.Node) bool {
 					comb = ' '
 				}
 			}
-			if relativeMatch(n, comb, r.sel) {
+			var next *relativeStep
+			sel := r.sel
+			if s.name == "has" {
+				sel, next = r.first, r.next
+			}
+			if matchAlongCombinator(n, comb, sel, next) {
 				return true
 			}
 		}
@@ -61,25 +68,47 @@ func (s relativePseudoClassSelector) Match(n *html.Node) bool {
 	}
 }
 
-// relativeMatch reports whether n matches a relative selector with the given
-// combinator, i.e. whether walking from n via combinator finds a node matching sel.
-func relativeMatch(n *html.Node, combinator byte, sel Sel) bool {
-	sg := SelectorGroup{sel}
+type relativeStep struct {
+	combinator byte
+	sel        Sel
+	next       *relativeStep
+}
+
+func newRelativeSelector(combinator byte, sel Sel) relativeSelector {
+	relative := relativeSelector{combinator: combinator, sel: sel}
+	for {
+		combined, ok := sel.(combinedSelector)
+		if !ok {
+			relative.first = sel
+			return relative
+		}
+		relative.next = &relativeStep{combinator: combined.combinator, sel: combined.second, next: relative.next}
+		sel = combined.first
+	}
+}
+
+func matchRelativeCandidate(n *html.Node, m Matcher, next *relativeStep) bool {
+	return m.Match(n) && (next == nil || matchAlongCombinator(n, next.combinator, next.sel, next.next))
+}
+
+// matchAlongCombinator reports whether walking from n via combinator finds a
+// node that matches m.
+func matchAlongCombinator(n *html.Node, combinator byte, m Matcher, next *relativeStep) bool {
 	switch combinator {
 	case ' ':
-		return hasDescendantMatch(n, sg)
+		return hasDescendantMatch(n, m, next)
 	case '>':
-		return hasChildMatch(n, sg)
+		return hasChildMatch(n, m, next)
 	case '+':
 		for c := n.NextSibling; c != nil; c = c.NextSibling {
 			if c.Type == html.ElementNode {
-				return sg.Match(c)
+				return matchRelativeCandidate(c, m, next)
 			}
 		}
 		return false
 	case '~':
 		for c := n.NextSibling; c != nil; c = c.NextSibling {
-			if c.Type == html.ElementNode && sg.Match(c) {
+			if c.Type == html.ElementNode && matchRelativeCandidate(c, m, next) {
 				return true
 			}
 		}
@@ -90,9 +119,9 @@ func relativeMatch(n *html.Node, combinator byte, sel Sel) bool {
 }
 
 // hasChildMatch returns whether n has any child that matches a.
-func hasChildMatch(n *html.Node, a SelectorGroup) bool {
+func hasChildMatch(n *html.Node, a Matcher, next *relativeStep) bool {
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
-		if a.Match(c) {
+		if matchRelativeCandidate(c, a, next) {
 			return true
 		}
 	}
@@ -102,9 +131,9 @@ func hasChildMatch(n *html.Node, a SelectorGroup) bool {
 // hasDescendantMatch performs a depth-first search of n's descendants,
 // testing whether any of them match a. It returns true as soon as a match is
 // found, or false if no match is found.
-func hasDescendantMatch(n *html.Node, a SelectorGroup) bool {
+func hasDescendantMatch(n *html.Node, a Matcher, next *relativeStep) bool {
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
-		if a.Match(c) || (c.Type == html.ElementNode && hasDescendantMatch(c, a)) {
+		if matchRelativeCandidate(c, a, next) || (c.Type == html.ElementNode && hasDescendantMatch(c, a, next)) {
 			return true
 		}
 	}
