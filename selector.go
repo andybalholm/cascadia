@@ -262,16 +262,28 @@ func (c idSelector) PseudoElement() string {
 	return ""
 }
 
+// attrSensitivity is how an attribute selector compares the attribute value.
+type attrSensitivity int
+
+const (
+	// caseSensitive is the CSS default and what the 's' flag asks for.
+	caseSensitive attrSensitivity = iota
+	// caseInsensitive is what the 'i' flag asks for.
+	caseInsensitive
+	// htmlCaseInsensitive is what HTML asks for on the attributes in
+	// htmlCaseInsensitiveAttributes, and only on HTML elements.
+	htmlCaseInsensitive
+)
+
 type attrSelector struct {
 	key, val, operation string
 	regexp              *regexp.Regexp
-	insensitive         bool // the selector carries the 'i' flag
-	htmlInsensitive     bool // the attribute is one HTML compares without case
+	sensitivity         attrSensitivity
 }
 
 // htmlCaseInsensitiveAttributes lists the attributes whose values attribute
 // selectors compare ASCII case-insensitively on HTML elements, unless the
-// selector has the 's' flag. The parser uses it to set attrSelector.htmlInsensitive. See
+// selector has the 's' flag. The parser uses it to set attrSelector.sensitivity. See
 // https://html.spec.whatwg.org/multipage/semantics-other.html#case-sensitivity-of-selectors
 var htmlCaseInsensitiveAttributes = map[string]bool{
 	"accept": true, "accept-charset": true, "align": true, "alink": true,
@@ -292,7 +304,13 @@ var htmlCaseInsensitiveAttributes = map[string]bool{
 // The HTML default only applies to HTML elements: on elements in other
 // namespaces, such as SVG, attribute values are compared case-sensitively.
 func (t attrSelector) ignoreCase(n *html.Node) bool {
-	return t.insensitive || (t.htmlInsensitive && n.Namespace == "")
+	switch t.sensitivity {
+	case caseInsensitive:
+		return true
+	case htmlCaseInsensitive:
+		return n.Namespace == ""
+	}
+	return false
 }
 
 // Matches elements by attribute value.
