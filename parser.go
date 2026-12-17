@@ -492,19 +492,27 @@ func (p *parser) parseAttributeSelector() (attrSelector, error) {
 	}
 }
 
-// rejectPseudoElements reports an error if any selector in the group ends
-// in a pseudo-element. Functional pseudo-classes such as :not() and :has()
-// take selector lists in which pseudo-elements are not allowed; accepting
-// one there would silently treat the argument as if it were not there.
-// (:is() and :where() are the exception: their forgiving selector lists
-// drop such arguments instead, in parseForgivingSelectorGroup.)
-func rejectPseudoElements(group SelectorGroup) error {
-	for _, sel := range group {
-		if pseudoElement := sel.PseudoElement(); pseudoElement != "" {
-			return fmt.Errorf("pseudo-element %s is not allowed here", pseudoElement)
-		}
-	}
-	return nil
+// parseSelectorGroupWithoutPseudoElements parses a selector group in which
+// pseudo-elements are not allowed, as in :not() and the 'of' clause of
+// :nth-child(). Temporarily clearing acceptPseudoElements makes the parser
+// reject a pseudo-element there instead of silently treating the argument
+// as if it were not there. (:is() and :where() are the exception: their
+// forgiving selector lists drop such arguments instead, in
+// parseForgivingSelectorGroup.)
+func (p *parser) parseSelectorGroupWithoutPseudoElements() (SelectorGroup, error) {
+	saved := p.acceptPseudoElements
+	p.acceptPseudoElements = false
+	defer func() { p.acceptPseudoElements = saved }()
+	return p.parseSelectorGroup()
+}
+
+// parseRelativeSelectorGroupWithoutPseudoElements is the same for the
+// relative selector list taken by :has().
+func (p *parser) parseRelativeSelectorGroupWithoutPseudoElements(name string) ([]relativeSelector, error) {
+	saved := p.acceptPseudoElements
+	p.acceptPseudoElements = false
+	defer func() { p.acceptPseudoElements = saved }()
+	return p.parseRelativeSelectorGroup(name)
 }
 
 var (
@@ -551,11 +559,8 @@ func (p *parser) parsePseudoclassSelector() (out Sel, pseudoElement string, err 
 		if !p.consumeParenthesis() {
 			return out, "", errExpectedParenthesis
 		}
-		sel, parseErr := p.parseSelectorGroup()
+		sel, parseErr := p.parseSelectorGroupWithoutPseudoElements()
 		if parseErr != nil {
-			return out, "", parseErr
-		}
-		if parseErr := rejectPseudoElements(sel); parseErr != nil {
 			return out, "", parseErr
 		}
 		if !p.consumeClosingParenthesis() {
@@ -582,14 +587,9 @@ func (p *parser) parsePseudoclassSelector() (out Sel, pseudoElement string, err 
 		if !p.consumeParenthesis() {
 			return out, "", errExpectedParenthesis
 		}
-		rels, parseErr := p.parseRelativeSelectorGroup(name)
+		rels, parseErr := p.parseRelativeSelectorGroupWithoutPseudoElements(name)
 		if parseErr != nil {
 			return out, "", parseErr
-		}
-		for _, rel := range rels {
-			if parseErr := rejectPseudoElements(SelectorGroup{rel.sel}); parseErr != nil {
-				return out, "", parseErr
-			}
 		}
 		if !p.consumeClosingParenthesis() {
 			return out, "", errExpectedClosingParenthesis
@@ -657,11 +657,8 @@ func (p *parser) parsePseudoclassSelector() (out Sel, pseudoElement string, err 
 			if ofType {
 				return out, "", fmt.Errorf("the 'of' clause is not allowed in :%s()", name)
 			}
-			of, err = p.parseSelectorGroup()
+			of, err = p.parseSelectorGroupWithoutPseudoElements()
 			if err != nil {
-				return out, "", err
-			}
-			if err := rejectPseudoElements(of); err != nil {
 				return out, "", err
 			}
 		}
