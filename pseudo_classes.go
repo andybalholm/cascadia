@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
@@ -188,15 +189,22 @@ type containsPseudoClassSelector struct {
 }
 
 func (s containsPseudoClassSelector) Match(n *html.Node) bool {
-	var text string
-	if s.own {
-		// matches nodes that directly contain the given text
-		text = strings.ToLower(nodeOwnText(n))
-	} else {
-		// matches nodes that contain the given text.
-		text = strings.ToLower(nodeText(n))
+	if !hasNodeText(n, s.own) {
+		return s.value == ""
 	}
-	return strings.Contains(text, s.value)
+	var buf [256]byte
+	text := appendNodeText(buf[:0], n, s.own)
+	for _, c := range text {
+		if c >= utf8.RuneSelf {
+			return strings.Contains(strings.ToLower(string(text)), s.value)
+		}
+	}
+	for i, c := range text {
+		if 'A' <= c && c <= 'Z' {
+			text[i] = c + ('a' - 'A')
+		}
+	}
+	return bytes.Contains(text, []byte(s.value))
 }
 
 type regexpPseudoClassSelector struct {
@@ -206,46 +214,57 @@ type regexpPseudoClassSelector struct {
 }
 
 func (s regexpPseudoClassSelector) Match(n *html.Node) bool {
-	var text string
-	if s.own {
-		// matches nodes whose text directly matches the specified regular expression
-		text = nodeOwnText(n)
-	} else {
-		// matches nodes whose text matches the specified regular expression
-		text = nodeText(n)
+	if !hasNodeText(n, s.own) {
+		return s.regexp.MatchString("")
 	}
-	return s.regexp.MatchString(text)
+	var buf [256]byte
+	return s.regexp.MatchString(string(appendNodeText(buf[:0], n, s.own)))
 }
 
-// writeNodeText writes the text contained in n and its descendants to b.
-func writeNodeText(n *html.Node, b *bytes.Buffer) {
+// appendNodeText appends the text of n to b. If own is true, it appends
+// only the text nodes that are direct children of n. Otherwise it appends
+// the text of n and all its descendants.
+func appendNodeText(b []byte, n *html.Node, own bool) []byte {
+	if own {
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			if c.Type == html.TextNode {
+				b = append(b, c.Data...)
+			}
+		}
+		return b
+	}
 	switch n.Type {
 	case html.TextNode:
-		b.WriteString(n.Data)
+		b = append(b, n.Data...)
 	case html.ElementNode:
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
-			writeNodeText(c, b)
+			b = appendNodeText(b, c, false)
 		}
 	}
+	return b
 }
 
-// nodeText returns the text contained in n and its descendants.
-func nodeText(n *html.Node) string {
-	var b bytes.Buffer
-	writeNodeText(n, &b)
-	return b.String()
-}
-
-// nodeOwnText returns the contents of the text nodes that are direct
-// children of n.
-func nodeOwnText(n *html.Node) string {
-	var b bytes.Buffer
-	for c := n.FirstChild; c != nil; c = c.NextSibling {
-		if c.Type == html.TextNode {
-			b.WriteString(c.Data)
+// hasNodeText reports whether appendNodeText would append any text.
+func hasNodeText(n *html.Node, own bool) bool {
+	if own {
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			if c.Type == html.TextNode && c.Data != "" {
+				return true
+			}
+		}
+		return false
+	}
+	switch n.Type {
+	case html.TextNode:
+		return n.Data != ""
+	case html.ElementNode:
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			if hasNodeText(c, false) {
+				return true
+			}
 		}
 	}
-	return b.String()
+	return false
 }
 
 type nthPseudoClassSelector struct {
