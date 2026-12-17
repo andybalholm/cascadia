@@ -123,3 +123,43 @@ func TestParseEmptyRegex(t *testing.T) {
 		}
 	}
 }
+
+func TestPseudoElementPlacement(t *testing.T) {
+	// A pseudo-element may only appear at the end of a selector, and not
+	// inside :not(), :has() or the 'of' clause of :nth-child(). Accepting
+	// it in those positions silently dropped it (or treated the argument
+	// as if the pseudo-element were not there).
+	for _, sel := range []string{
+		`p::before span`,
+		`p::before > span`,
+		`p::before + span`,
+		`div p::before ~ span`,
+		`:not(p::before)`,
+		`:not(p, span::after)`,
+		`:has(> p::before)`,
+		`:haschild(p::before)`,
+		`:nth-child(1 of p::before)`,
+		`:nth-last-child(odd of p::before)`,
+	} {
+		if _, err := ParseGroupWithPseudoElements(sel); err == nil {
+			t.Errorf("ParseGroupWithPseudoElements(%q) succeeded, want an error", sel)
+		}
+	}
+
+	for _, sel := range []string{
+		`p::before`,
+		`div p::before`,
+		`p::before, span`,
+		`:not(p)::before`,
+		`:has(> p)::before`,
+		`:nth-child(1 of p)::before`,
+		// :is() and :where() take forgiving selector lists, so a
+		// pseudo-element argument is dropped rather than an error.
+		`:is(p::before, span)`,
+		`:where(p::before, span)`,
+	} {
+		if _, err := ParseGroupWithPseudoElements(sel); err != nil {
+			t.Errorf("ParseGroupWithPseudoElements(%q): %v", sel, err)
+		}
+	}
+}

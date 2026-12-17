@@ -489,6 +489,21 @@ func (p *parser) parseAttributeSelector() (attrSelector, error) {
 	}
 }
 
+// rejectPseudoElements reports an error if any selector in the group ends
+// in a pseudo-element. Functional pseudo-classes such as :not() and :has()
+// take selector lists in which pseudo-elements are not allowed; accepting
+// one there would silently treat the argument as if it were not there.
+// (:is() and :where() are the exception: their forgiving selector lists
+// drop such arguments instead, in parseForgivingSelectorGroup.)
+func rejectPseudoElements(group SelectorGroup) error {
+	for _, sel := range group {
+		if pseudoElement := sel.PseudoElement(); pseudoElement != "" {
+			return fmt.Errorf("pseudo-element %s is not allowed here", pseudoElement)
+		}
+	}
+	return nil
+}
+
 var (
 	errExpectedParenthesis        = errors.New("expected '(' but didn't find it")
 	errExpectedClosingParenthesis = errors.New("expected ')' but didn't find it")
@@ -537,6 +552,9 @@ func (p *parser) parsePseudoclassSelector() (out Sel, pseudoElement string, err 
 		if parseErr != nil {
 			return out, "", parseErr
 		}
+		if parseErr := rejectPseudoElements(sel); parseErr != nil {
+			return out, "", parseErr
+		}
 		if !p.consumeClosingParenthesis() {
 			return out, "", errExpectedClosingParenthesis
 		}
@@ -564,6 +582,11 @@ func (p *parser) parsePseudoclassSelector() (out Sel, pseudoElement string, err 
 		rels, parseErr := p.parseRelativeSelectorGroup(name)
 		if parseErr != nil {
 			return out, "", parseErr
+		}
+		for _, rel := range rels {
+			if parseErr := rejectPseudoElements(SelectorGroup{rel.sel}); parseErr != nil {
+				return out, "", parseErr
+			}
 		}
 		if !p.consumeClosingParenthesis() {
 			return out, "", errExpectedClosingParenthesis
@@ -633,6 +656,9 @@ func (p *parser) parsePseudoclassSelector() (out Sel, pseudoElement string, err 
 			}
 			of, err = p.parseSelectorGroup()
 			if err != nil {
+				return out, "", err
+			}
+			if err := rejectPseudoElements(of); err != nil {
 				return out, "", err
 			}
 		}
@@ -948,6 +974,13 @@ func (p *parser) parseSelector() (Sel, error) {
 
 		if combinator == 0 {
 			return result, nil
+		}
+
+		// A pseudo-element must be at the end of the whole selector, not
+		// just at the end of a compound selector: in "p::before span" it
+		// would otherwise be silently dropped.
+		if pseudoElement := result.PseudoElement(); pseudoElement != "" {
+			return nil, fmt.Errorf("pseudo-element %s must be at the end of selector", pseudoElement)
 		}
 
 		c, err = p.parseSimpleSelectorSequence()
