@@ -69,11 +69,13 @@ func (c attrSelector) String() string {
 
 	// write the flag only where it differs from the default for the attribute
 	if c.operation != "" {
-		switch {
-		case c.insensitive:
+		switch c.sensitivity {
+		case caseInsensitive:
 			ignoreCase = " i"
-		case !c.htmlInsensitive && htmlCaseInsensitiveAttributes[c.key]:
-			ignoreCase = " s"
+		case caseSensitive:
+			if htmlCaseInsensitiveAttributes[c.key] {
+				ignoreCase = " s"
+			}
 		}
 	}
 
