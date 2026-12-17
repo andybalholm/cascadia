@@ -623,6 +623,27 @@ var selectorTests = []selectorTest{
 		},
 	},
 	{
+		`<p>A ZONE</p><p>ÉCOLE</p>`,
+		`p:contains("a zone")`,
+		[]string{
+			`<p>A ZONE</p>`,
+		},
+	},
+	{
+		`<p>A ZONE</p><p>ÉCOLE</p>`,
+		`p:contains("école")`,
+		[]string{
+			`<p>ÉCOLE</p>`,
+		},
+	},
+	{
+		`<p>xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxEND</p>`,
+		`p:contains("end")`,
+		[]string{
+			`<p>xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxEND</p>`,
+		},
+	},
+	{
 		`<div id="d1"><p id="p1"><span>text content</span></p></div><div id="d2"/>`,
 		`div:has(#p1)`,
 		[]string{
