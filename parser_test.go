@@ -148,6 +148,7 @@ func TestPseudoElementPlacement(t *testing.T) {
 
 	for _, sel := range []string{
 		`p::before`,
+		`p::first-line`,
 		`div p::before`,
 		`p::before, span`,
 		`:not(p)::before`,
@@ -157,6 +158,10 @@ func TestPseudoElementPlacement(t *testing.T) {
 		// pseudo-element argument is dropped rather than an error.
 		`:is(p::before, span)`,
 		`:where(p::before, span)`,
+		// The forgiving list still drops the pseudo-element argument
+		// when nested inside :not(), and a pseudo-element after the
+		// :not() is still accepted.
+		`:not(:is(p::before, span))::after`,
 	} {
 		if _, err := ParseGroupWithPseudoElements(sel); err != nil {
 			t.Errorf("ParseGroupWithPseudoElements(%q): %v", sel, err)
