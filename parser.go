@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // a parser for CSS selectors
@@ -21,13 +22,72 @@ type parser struct {
 	acceptPseudoElements bool
 }
 
-// newParser returns a parser for sel after CSS input preprocessing, which
-// replaces every U+0000 NULL with U+FFFD REPLACEMENT CHARACTER.
+// newParser returns a parser for sel after CSS Syntax input preprocessing:
+// CR, FF, and CRLF are normalized to LF, and NUL and invalid UTF-8 sequences
+// (including encoded surrogates) are replaced with U+FFFD.
 func newParser(sel string) *parser {
-	if strings.IndexByte(sel, 0) >= 0 {
-		sel = strings.ReplaceAll(sel, "\x00", "\uFFFD")
+	return &parser{s: preprocessInput(sel)}
+}
+
+func needsPreprocess(s string) bool {
+	for i := 0; i < len(s); {
+		c := s[i]
+		switch c {
+		case 0, '\r', '\f':
+			return true
+		default:
+			if c < utf8.RuneSelf {
+				i++
+			} else {
+				r, size := utf8.DecodeRuneInString(s[i:])
+				if r == utf8.RuneError && size == 1 {
+					return true
+				}
+				i += size
+			}
+		}
 	}
-	return &parser{s: sel}
+	return false
+}
+
+func preprocessInput(s string) string {
+	if !needsPreprocess(s) {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := 0; i < len(s); {
+		c := s[i]
+		switch c {
+		case 0:
+			b.WriteRune(utf8.RuneError)
+			i++
+		case '\r':
+			b.WriteByte('\n')
+			if i+1 < len(s) && s[i+1] == '\n' {
+				i += 2
+			} else {
+				i++
+			}
+		case '\f':
+			b.WriteByte('\n')
+			i++
+		default:
+			if c < utf8.RuneSelf {
+				b.WriteByte(c)
+				i++
+			} else {
+				r, size := utf8.DecodeRuneInString(s[i:])
+				if r == utf8.RuneError && size == 1 {
+					b.WriteRune(utf8.RuneError)
+				} else {
+					b.WriteString(s[i : i+size])
+				}
+				i += size
+			}
+		}
+	}
+	return b.String()
 }
 
 // parseEscape parses a backslash escape.
