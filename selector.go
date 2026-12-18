@@ -29,14 +29,14 @@ type Sel interface {
 // Parse parses a selector. Use `ParseWithPseudoElement`
 // if you need support for pseudo-elements.
 func Parse(sel string) (Sel, error) {
-	p := &parser{s: sel}
+	p := newParser(sel)
 	compiled, err := p.parseSelector()
 	if err != nil {
 		return nil, err
 	}
 
-	if p.i < len(sel) {
-		return nil, fmt.Errorf("parsing %q: %d bytes left over", sel, len(sel)-p.i)
+	if p.i < len(p.s) {
+		return nil, fmt.Errorf("parsing %q: %d bytes left over", sel, len(p.s)-p.i)
 	}
 
 	return compiled, nil
@@ -45,14 +45,15 @@ func Parse(sel string) (Sel, error) {
 // ParseWithPseudoElement parses a single selector,
 // with support for pseudo-element.
 func ParseWithPseudoElement(sel string) (Sel, error) {
-	p := &parser{s: sel, acceptPseudoElements: true}
+	p := newParser(sel)
+	p.acceptPseudoElements = true
 	compiled, err := p.parseSelector()
 	if err != nil {
 		return nil, err
 	}
 
-	if p.i < len(sel) {
-		return nil, fmt.Errorf("parsing %q: %d bytes left over", sel, len(sel)-p.i)
+	if p.i < len(p.s) {
+		return nil, fmt.Errorf("parsing %q: %d bytes left over", sel, len(p.s)-p.i)
 	}
 
 	return compiled, nil
@@ -62,14 +63,14 @@ func ParseWithPseudoElement(sel string) (Sel, error) {
 // Use `ParseGroupWithPseudoElements`
 // if you need support for pseudo-elements.
 func ParseGroup(sel string) (SelectorGroup, error) {
-	p := &parser{s: sel}
+	p := newParser(sel)
 	compiled, err := p.parseSelectorGroup()
 	if err != nil {
 		return nil, err
 	}
 
-	if p.i < len(sel) {
-		return nil, fmt.Errorf("parsing %q: %d bytes left over", sel, len(sel)-p.i)
+	if p.i < len(p.s) {
+		return nil, fmt.Errorf("parsing %q: %d bytes left over", sel, len(p.s)-p.i)
 	}
 
 	return compiled, nil
@@ -78,14 +79,15 @@ func ParseGroup(sel string) (SelectorGroup, error) {
 // ParseGroupWithPseudoElements parses a selector, or a group of selectors separated by commas.
 // It supports pseudo-elements.
 func ParseGroupWithPseudoElements(sel string) (SelectorGroup, error) {
-	p := &parser{s: sel, acceptPseudoElements: true}
+	p := newParser(sel)
+	p.acceptPseudoElements = true
 	compiled, err := p.parseSelectorGroup()
 	if err != nil {
 		return nil, err
 	}
 
-	if p.i < len(sel) {
-		return nil, fmt.Errorf("parsing %q: %d bytes left over", sel, len(sel)-p.i)
+	if p.i < len(p.s) {
+		return nil, fmt.Errorf("parsing %q: %d bytes left over", sel, len(p.s)-p.i)
 	}
 
 	return compiled, nil
