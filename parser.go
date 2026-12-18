@@ -21,6 +21,15 @@ type parser struct {
 	acceptPseudoElements bool
 }
 
+// newParser returns a parser for sel after CSS input preprocessing, which
+// replaces every U+0000 NULL with U+FFFD REPLACEMENT CHARACTER.
+func newParser(sel string) *parser {
+	if strings.IndexByte(sel, 0) >= 0 {
+		sel = strings.ReplaceAll(sel, "\x00", "\uFFFD")
+	}
+	return &parser{s: sel}
+}
+
 // parseEscape parses a backslash escape.
 func (p *parser) parseEscape() (result string, err error) {
 	if len(p.s) < p.i+2 || p.s[p.i] != '\\' {
