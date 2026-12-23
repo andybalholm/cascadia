@@ -39,62 +39,147 @@ type relativePseudoClassSelector struct {
 }
 
 func (s relativePseudoClassSelector) Match(n *html.Node) bool {
+	return s.matchCtx(nil, n)
+}
+
+func (s relativePseudoClassSelector) matchCtx(ctx *matchCtx, n *html.Node) bool {
 	if n.Type != html.ElementNode {
 		return false
 	}
+	if ctx == nil {
+		for _, r := range s.rels {
+			if relativeNeedsMemo(r.steps) {
+				ctx = &matchCtx{}
+				break
+			}
+		}
+	}
 	for _, r := range s.rels {
-		if matchRelativeSteps(n, r.steps) {
+		if matchRelativeSteps(ctx, n, r.steps, 0) {
 			return true
 		}
 	}
 	return false
 }
 
-func matchRelativeCandidate(n *html.Node, steps []relativeStep) bool {
-	return steps[0].sel.Match(n) && (len(steps) == 1 || matchRelativeSteps(n, steps[1:]))
-}
-
-func matchRelativeSteps(n *html.Node, steps []relativeStep) bool {
-	switch steps[0].combinator {
-	case ' ':
-		return hasDescendantMatch(n, steps)
-	case '>':
-		return hasChildMatch(n, steps)
-	case '+':
-		for c := n.NextSibling; c != nil; c = c.NextSibling {
-			if c.Type == html.ElementNode {
-				return matchRelativeCandidate(c, steps)
-			}
-		}
-		return false
-	case '~':
-		for c := n.NextSibling; c != nil; c = c.NextSibling {
-			if c.Type == html.ElementNode && matchRelativeCandidate(c, steps) {
+// relativeNeedsMemo reports whether matching these steps can
+// revisit states. As with chains (see chainSelector.needsMemo),
+// one descendant/general-sibling step scans each candidate once;
+// two or more can reach the same (step, node) pair through many
+// different paths (":has(* * x)"), which is the combinatorial case.
+// A single step whose selector is itself a chain (":haschild(...)")
+// is handled by the chain's own memo decision.
+func relativeNeedsMemo(steps []relativeStep) bool {
+	branching := 0
+	for _, step := range steps {
+		if step.combinator == ' ' || step.combinator == '~' {
+			branching++
+			if branching >= 2 {
 				return true
 			}
 		}
-		return false
+	}
+	return false
+}
+
+// matchRelativeSteps reports whether some node related to n by
+// steps[idx].combinator matches steps[idx] and the remaining steps
+// can match from that node. Candidate eligibility per combinator
+// matches the previous implementation exactly: descendant steps try
+// every child (including non-elements) and recurse only through
+// element children; child steps try every child; '+' and '~' steps
+// only consider element siblings.
+func matchRelativeSteps(ctx *matchCtx, n *html.Node, steps []relativeStep, idx int) bool {
+	key := relKey{&steps[0], idx, n, 'e'}
+	if v, ok := ctx.relLookup(key); ok {
+		return v
+	}
+	var v bool
+	switch steps[idx].combinator {
+	case ' ':
+		v = hasDescendantMatch(ctx, n, steps, idx)
+	case '>':
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			if matchRelativeCandidate(ctx, c, steps, idx) {
+				v = true
+				break
+			}
+		}
+	case '+':
+		v = nextElementSiblingMatch(ctx, n, steps, idx)
+	case '~':
+		v = followingElementSiblingMatch(ctx, n, steps, idx)
+	}
+	ctx.relStore(key, v)
+	return v
+}
+
+// matchRelativeCandidate reports whether n matches steps[idx] and
+// the remaining steps can match from n.
+func matchRelativeCandidate(ctx *matchCtx, n *html.Node, steps []relativeStep, idx int) bool {
+	key := relKey{&steps[0], idx, n, 0}
+	if v, ok := ctx.relLookup(key); ok {
+		return v
+	}
+	v := matchSel(ctx, steps[idx].sel, n) &&
+		(idx == len(steps)-1 || matchRelativeSteps(ctx, n, steps, idx+1))
+	ctx.relStore(key, v)
+	return v
+}
+
+// hasDescendantMatch reports whether some descendant of n is a
+// candidate for steps[idx], searching as the previous
+// implementation did: candidates are tried on every child, and the
+// search recurses only through element children.
+func hasDescendantMatch(ctx *matchCtx, n *html.Node, steps []relativeStep, idx int) bool {
+	key := relKey{&steps[0], idx, n, 'd'}
+	if v, ok := ctx.relLookup(key); ok {
+		return v
+	}
+	v := false
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if matchRelativeCandidate(ctx, c, steps, idx) ||
+			(c.Type == html.ElementNode && hasDescendantMatch(ctx, c, steps, idx)) {
+			v = true
+			break
+		}
+	}
+	ctx.relStore(key, v)
+	return v
+}
+
+// nextElementSiblingMatch reports whether the first element sibling
+// after n is a candidate for steps[idx].
+func nextElementSiblingMatch(ctx *matchCtx, n *html.Node, steps []relativeStep, idx int) bool {
+	key := relKey{&steps[0], idx, n, '+'}
+	if v, ok := ctx.relLookup(key); ok {
+		return v
+	}
+	var v bool
+	switch c := n.NextSibling; {
+	case c == nil:
+		v = false
+	case c.Type == html.ElementNode:
+		v = matchRelativeCandidate(ctx, c, steps, idx)
 	default:
-		return false
+		v = nextElementSiblingMatch(ctx, c, steps, idx)
 	}
+	ctx.relStore(key, v)
+	return v
 }
 
-func hasChildMatch(n *html.Node, steps []relativeStep) bool {
-	for c := n.FirstChild; c != nil; c = c.NextSibling {
-		if matchRelativeCandidate(c, steps) {
-			return true
-		}
+// followingElementSiblingMatch reports whether some element sibling
+// after n is a candidate for steps[idx].
+func followingElementSiblingMatch(ctx *matchCtx, n *html.Node, steps []relativeStep, idx int) bool {
+	key := relKey{&steps[0], idx, n, '~'}
+	if v, ok := ctx.relLookup(key); ok {
+		return v
 	}
-	return false
-}
-
-func hasDescendantMatch(n *html.Node, steps []relativeStep) bool {
-	for c := n.FirstChild; c != nil; c = c.NextSibling {
-		if matchRelativeCandidate(c, steps) || (c.Type == html.ElementNode && hasDescendantMatch(c, steps)) {
-			return true
-		}
-	}
-	return false
+	c := n.NextSibling
+	v := c != nil && ((c.Type == html.ElementNode && matchRelativeCandidate(ctx, c, steps, idx)) ||
+		followingElementSiblingMatch(ctx, c, steps, idx))
+	ctx.relStore(key, v)
+	return v
 }
 
 // Specificity returns the specificity of the most specific selectors
@@ -125,11 +210,15 @@ type notPseudoClassSelector struct {
 }
 
 func (s notPseudoClassSelector) Match(n *html.Node) bool {
+	return s.matchCtx(nil, n)
+}
+
+func (s notPseudoClassSelector) matchCtx(ctx *matchCtx, n *html.Node) bool {
 	if n.Type != html.ElementNode {
 		return false
 	}
 	// matches elements that do not match a.
-	return !s.match.Match(n)
+	return !s.match.matchCtx(ctx, n)
 }
 
 func (s notPseudoClassSelector) Specificity() Specificity {
@@ -155,10 +244,14 @@ type isPseudoClassSelector struct {
 }
 
 func (s isPseudoClassSelector) Match(n *html.Node) bool {
+	return s.matchCtx(nil, n)
+}
+
+func (s isPseudoClassSelector) matchCtx(ctx *matchCtx, n *html.Node) bool {
 	if n.Type != html.ElementNode {
 		return false
 	}
-	return s.match.Match(n)
+	return s.match.matchCtx(ctx, n)
 }
 
 // Specificity returns zero for :where() and the specificity of the most
@@ -275,8 +368,17 @@ type nthPseudoClassSelector struct {
 }
 
 func (s nthPseudoClassSelector) Match(n *html.Node) bool {
+	return s.matchCtx(nil, n)
+}
+
+func (s nthPseudoClassSelector) matchCtx(ctx *matchCtx, n *html.Node) bool {
 	if s.of != nil {
-		return nthOfMatch(s.a, s.b, s.last, s.of, n)
+		if ctx == nil && groupNeedsMemo(s.of) {
+			// The 'of' selector is evaluated on every sibling;
+			// share one memo across those evaluations.
+			ctx = &matchCtx{}
+		}
+		return nthOfMatch(ctx, s.a, s.b, s.last, s.of, n)
 	}
 	if s.a == 0 {
 		if s.last {
@@ -308,8 +410,8 @@ func (s nthPseudoClassSelector) Specificity() Specificity {
 // nthOfMatch implements :nth-child(an+b of S) and, if last is true,
 // :nth-last-child(an+b of S): n must match S and be the an+b-th sibling
 // among those that match S.
-func nthOfMatch(a, b int, last bool, of SelectorGroup, n *html.Node) bool {
-	if n.Type != html.ElementNode || !of.Match(n) {
+func nthOfMatch(ctx *matchCtx, a, b int, last bool, of SelectorGroup, n *html.Node) bool {
+	if n.Type != html.ElementNode || !of.matchCtx(ctx, n) {
 		return false
 	}
 
@@ -321,13 +423,13 @@ func nthOfMatch(a, b int, last bool, of SelectorGroup, n *html.Node) bool {
 	i := 0
 	if last {
 		for c := n; c != nil; c = c.NextSibling {
-			if c.Type == html.ElementNode && of.Match(c) {
+			if c.Type == html.ElementNode && of.matchCtx(ctx, c) {
 				i++
 			}
 		}
 	} else {
 		for c := n; c != nil; c = c.PrevSibling {
-			if c.Type == html.ElementNode && of.Match(c) {
+			if c.Type == html.ElementNode && of.matchCtx(ctx, c) {
 				i++
 			}
 		}

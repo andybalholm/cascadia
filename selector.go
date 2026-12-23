@@ -137,6 +137,30 @@ func (s Selector) matchAllInto(n *html.Node, storage []*html.Node) []*html.Node 
 	return storage
 }
 
+// sharedCtxMatcher matches with a matchCtx shared across calls.
+type sharedCtxMatcher struct {
+	cm  ctxMatcher
+	ctx *matchCtx
+}
+
+func (s sharedCtxMatcher) Match(n *html.Node) bool {
+	return s.cm.matchCtx(s.ctx, n)
+}
+
+// sharedMatcher returns a matcher for m that shares one memo
+// across calls, so querying many nodes with a combinator-chain
+// selector does not redo the same (step, node) work for every node.
+// The memo is discarded when the query returns; it is never stored
+// on the selector. If nothing in m's selector tree needs
+// memoization, m is returned unchanged and querying allocates
+// nothing extra.
+func sharedMatcher(m Matcher) Matcher {
+	if cm, ok := m.(ctxMatcher); ok && matcherNeedsMemo(m) {
+		return sharedCtxMatcher{cm: cm, ctx: &matchCtx{}}
+	}
+	return m
+}
+
 func queryInto(n *html.Node, m Matcher, storage []*html.Node) []*html.Node {
 	for child := n.FirstChild; child != nil; child = child.NextSibling {
 		if m.Match(child) {
@@ -151,7 +175,7 @@ func queryInto(n *html.Node, m Matcher, storage []*html.Node) []*html.Node {
 // QueryAll returns a slice of all the nodes that match m, from the descendants
 // of n.
 func QueryAll(n *html.Node, m Matcher) []*html.Node {
-	return queryInto(n, m, nil)
+	return queryInto(n, sharedMatcher(m), nil)
 }
 
 // Match returns true if the node matches the selector.
@@ -177,11 +201,15 @@ func (s Selector) MatchFirst(n *html.Node) *html.Node {
 // Query returns the first node that matches m, from the descendants of n.
 // If none matches, it returns nil.
 func Query(n *html.Node, m Matcher) *html.Node {
+	return queryFirst(n, sharedMatcher(m))
+}
+
+func queryFirst(n *html.Node, m Matcher) *html.Node {
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
 		if m.Match(c) {
 			return c
 		}
-		if matched := Query(c, m); matched != nil {
+		if matched := queryFirst(c, m); matched != nil {
 			return matched
 		}
 	}
@@ -201,6 +229,7 @@ func (s Selector) Filter(nodes []*html.Node) (result []*html.Node) {
 
 // Filter returns the nodes that match m.
 func Filter(nodes []*html.Node, m Matcher) (result []*html.Node) {
+	m = sharedMatcher(m)
 	for _, n := range nodes {
 		if m.Match(n) {
 			result = append(result, n)
@@ -521,6 +550,24 @@ func (t compoundSelector) Match(n *html.Node) bool {
 	return true
 }
 
+func (t compoundSelector) matchCtx(ctx *matchCtx, n *html.Node) bool {
+	if ctx == nil {
+		// No shared memo to thread; match directly. A sub-selector
+		// that needs memoization allocates its own context.
+		return t.Match(n)
+	}
+	if len(t.selectors) == 0 {
+		return n.Type == html.ElementNode
+	}
+
+	for _, sel := range t.selectors {
+		if !matchSel(ctx, sel, n) {
+			return false
+		}
+	}
+	return true
+}
+
 func (s compoundSelector) Specificity() Specificity {
 	var out Specificity
 	for _, sel := range s.selectors {
@@ -537,96 +584,6 @@ func (c compoundSelector) PseudoElement() string {
 	return c.pseudoElement
 }
 
-type combinedSelector struct {
-	first      Sel
-	combinator byte
-	second     Sel
-}
-
-func (t combinedSelector) Match(n *html.Node) bool {
-	if t.first == nil {
-		return false // maybe we should panic
-	}
-	switch t.combinator {
-	case 0:
-		return t.first.Match(n)
-	case ' ':
-		return descendantMatch(t.first, t.second, n)
-	case '>':
-		return childMatch(t.first, t.second, n)
-	case '+':
-		return siblingMatch(t.first, t.second, true, n)
-	case '~':
-		return siblingMatch(t.first, t.second, false, n)
-	default:
-		panic("unknown combinator")
-	}
-}
-
-// matches an element if it matches d and has an ancestor that matches a.
-func descendantMatch(a, d Matcher, n *html.Node) bool {
-	if !d.Match(n) {
-		return false
-	}
-
-	for p := n.Parent; p != nil; p = p.Parent {
-		if a.Match(p) {
-			return true
-		}
-	}
-
-	return false
-}
-
-// matches an element if it matches d and its parent matches a.
-func childMatch(a, d Matcher, n *html.Node) bool {
-	return d.Match(n) && n.Parent != nil && a.Match(n.Parent)
-}
-
-// matches an element if it matches s2 and is preceded by an element that matches s1.
-// If adjacent is true, the sibling must be immediately before the element.
-func siblingMatch(s1, s2 Matcher, adjacent bool, n *html.Node) bool {
-	if !s2.Match(n) {
-		return false
-	}
-
-	if adjacent {
-		for n = n.PrevSibling; n != nil; n = n.PrevSibling {
-			if n.Type == html.TextNode || n.Type == html.CommentNode {
-				continue
-			}
-			return s1.Match(n)
-		}
-		return false
-	}
-
-	// Walk backwards looking for element that matches s1
-	for c := n.PrevSibling; c != nil; c = c.PrevSibling {
-		if s1.Match(c) {
-			return true
-		}
-	}
-
-	return false
-}
-
-func (s combinedSelector) Specificity() Specificity {
-	spec := s.first.Specificity()
-	if s.second != nil {
-		spec = spec.Add(s.second.Specificity())
-	}
-	return spec
-}
-
-// on combinedSelector, a pseudo-element only makes sens on the last
-// selector, although others increase specificity.
-func (c combinedSelector) PseudoElement() string {
-	if c.second == nil {
-		return ""
-	}
-	return c.second.PseudoElement()
-}
-
 // A SelectorGroup is a list of selectors, which matches if any of the
 // individual selectors matches.
 type SelectorGroup []Sel
@@ -635,6 +592,24 @@ type SelectorGroup []Sel
 func (s SelectorGroup) Match(n *html.Node) bool {
 	for _, sel := range s {
 		if sel.Match(n) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s SelectorGroup) matchCtx(ctx *matchCtx, n *html.Node) bool {
+	if ctx == nil {
+		// No shared memo to thread; match directly. An alternative
+		// that needs memoization allocates its own context; sharing
+		// one across alternatives would not help anyway, as memo
+		// states are keyed by each chain's identity. Callers that
+		// evaluate the group repeatedly with a memoizing
+		// alternative (sharedMatcher, nth-of) pass a context in.
+		return s.Match(n)
+	}
+	for _, sel := range s {
+		if matchSel(ctx, sel, n) {
 			return true
 		}
 	}

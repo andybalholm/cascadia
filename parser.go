@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -1012,23 +1011,31 @@ loop:
 }
 
 // parseSelector parses a selector that may include combinators.
+// Combinator chains are stored flat, as a chainSelector of steps,
+// so matching can memoize over (step, node) pairs instead of
+// backtracking through a tree. A selector without combinators is
+// returned unwrapped, as before.
 func (p *parser) parseSelector() (Sel, error) {
 	p.skipWhitespace()
-	result, err := p.parseSimpleSelectorSequence()
+	first, err := p.parseSimpleSelectorSequence()
 	if err != nil {
 		return nil, err
 	}
+	steps := []chainStep{{compound: first}}
+	finish := func() Sel {
+		if len(steps) == 1 {
+			return steps[0].compound
+		}
+		return chainSelector{steps: steps}
+	}
 
 	for {
-		var (
-			combinator byte
-			c          Sel
-		)
+		var combinator byte
 		if p.skipWhitespace() {
 			combinator = ' '
 		}
 		if p.i >= len(p.s) {
-			return result, nil
+			return finish(), nil
 		}
 
 		switch p.s[p.i] {
@@ -1038,25 +1045,25 @@ func (p *parser) parseSelector() (Sel, error) {
 			p.skipWhitespace()
 		case ',', ')':
 			// These characters can't begin a selector, but they can legally occur after one.
-			return result, nil
+			return finish(), nil
 		}
 
 		if combinator == 0 {
-			return result, nil
+			return finish(), nil
 		}
 
 		// A pseudo-element must be at the end of the whole selector, not
 		// just at the end of a compound selector: in "p::before span" it
 		// would otherwise be silently dropped.
-		if pseudoElement := result.PseudoElement(); pseudoElement != "" {
+		if pseudoElement := finish().PseudoElement(); pseudoElement != "" {
 			return nil, fmt.Errorf("pseudo-element %s must be at the end of selector", pseudoElement)
 		}
 
-		c, err = p.parseSimpleSelectorSequence()
+		c, err := p.parseSimpleSelectorSequence()
 		if err != nil {
 			return nil, err
 		}
-		result = combinedSelector{first: result, combinator: combinator, second: c}
+		steps = append(steps, chainStep{combinator: combinator, compound: c})
 	}
 }
 
@@ -1184,18 +1191,19 @@ func (p *parser) parseRelativeSelector(name string) (relativeSelector, error) {
 		return relativeSelector{}, err
 	}
 	var steps []relativeStep
-	if name == "has" {
-		for {
-			combined, ok := sel.(combinedSelector)
-			if !ok {
-				break
-			}
-			steps = append(steps, relativeStep{combinator: combined.combinator, sel: combined.second})
-			sel = combined.first
+	if chain, ok := sel.(chainSelector); ok && name == "has" {
+		// Flatten the chain into relative steps, with the leading
+		// combinator anchoring the first step to the matched element.
+		// For "haschild" the chain is kept whole as the single step's
+		// selector; chain matching memoizes it the same way.
+		steps = make([]relativeStep, len(chain.steps))
+		for i, step := range chain.steps {
+			steps[i] = relativeStep{combinator: step.combinator, sel: step.compound}
 		}
+		steps[0].combinator = combinator
+	} else {
+		steps = []relativeStep{{combinator: combinator, sel: sel}}
 	}
-	steps = append(steps, relativeStep{combinator: combinator, sel: sel})
-	slices.Reverse(steps)
 	return relativeSelector{steps: steps, explicitCombinator: explicitCombinator}, nil
 }
 
