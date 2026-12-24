@@ -338,12 +338,9 @@ func (p *parser) skipWhitespace() bool {
 			i++
 			continue
 		case '/':
-			if strings.HasPrefix(p.s[i:], "/*") {
-				end := strings.Index(p.s[i+len("/*"):], "*/")
-				if end != -1 {
-					i += end + len("/**/")
-					continue
-				}
+			if n := commentLen(p.s[i:]); n > 0 {
+				i += n
+				continue
 			}
 		}
 		break
@@ -355,6 +352,27 @@ func (p *parser) skipWhitespace() bool {
 	}
 
 	return false
+}
+
+// commentLen returns the length of the comment s starts with, or 0 if s does
+// not start with a complete comment.
+func commentLen(s string) int {
+	if !strings.HasPrefix(s, "/*") {
+		return 0
+	}
+	end := strings.Index(s[len("/*"):], "*/")
+	if end == -1 {
+		return 0
+	}
+	return end + len("/**/")
+}
+
+// skipComment consumes a single comment, without the white space around it.
+// It returns true if there was actually a comment to skip.
+func (p *parser) skipComment() bool {
+	n := commentLen(p.s[p.i:])
+	p.i += n
+	return n > 0
 }
 
 // consumeParenthesis consumes an opening parenthesis and any following
@@ -970,6 +988,11 @@ loop:
 			newPseudoElement string
 			err              error
 		)
+		// A comment on its own separates tokens, but it is not white space, so
+		// it does not end the sequence: p/**/.a is p.a, not p .a.
+		if p.skipComment() {
+			continue
+		}
 		switch p.s[p.i] {
 		case '#':
 			ns, err = p.parseIDSelector()
