@@ -423,7 +423,7 @@ func (p *parser) parseTypeSelector() (result tagSelector, err error) {
 	if err != nil {
 		return
 	}
-	return tagSelector{tag: toLowerASCII(tag)}, nil
+	return tagSelector{tag: tag}, nil
 }
 
 // parseIDSelector parses a selector that matches by id attribute.
@@ -477,7 +477,6 @@ func (p *parser) parseAttributeSelector() (attrSelector, error) {
 	if err != nil {
 		return attrSelector{}, err
 	}
-	key = toLowerASCII(key)
 
 	p.skipWhitespace()
 	if p.i >= len(p.s) {
@@ -531,7 +530,7 @@ func (p *parser) parseAttributeSelector() (attrSelector, error) {
 	// comparison. Without a flag, HTML compares the values of some
 	// attributes, such as type and lang, without ASCII case.
 	sensitivity := caseSensitive
-	if htmlCaseInsensitiveAttributes[key] {
+	if htmlCaseInsensitiveAttributes[toLowerASCII(key)] {
 		sensitivity = htmlCaseInsensitive
 	}
 	switch p.s[p.i] {
