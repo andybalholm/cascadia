@@ -939,6 +939,21 @@ var selectorTests = []selectorTest{
 		},
 	},
 	{
+		`<fieldset disabled><legend><fieldset id="1"></fieldset></legend><div><fieldset id="2"></fieldset></div></fieldset><fieldset id="3"></fieldset>`,
+		"fieldset fieldset:disabled",
+		[]string{
+			`<fieldset id="2"></fieldset>`,
+		},
+	},
+	{
+		`<fieldset disabled><legend><fieldset id="1"></fieldset></legend><div><fieldset id="2"></fieldset></div></fieldset><fieldset id="3"></fieldset>`,
+		":enabled",
+		[]string{
+			`<fieldset id="1"></fieldset>`,
+			`<fieldset id="3"></fieldset>`,
+		},
+	},
+	{
 		`<html><head></head><body><fieldset></fieldset></body></html>`,
 		":enabled",
 		[]string{
