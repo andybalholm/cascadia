@@ -73,7 +73,7 @@ func (c attrSelector) String() string {
 		case caseInsensitive:
 			ignoreCase = " i"
 		case caseSensitive:
-			if htmlCaseInsensitiveAttributes[c.key] {
+			if htmlCaseInsensitiveAttributes[toLowerASCII(c.key)] {
 				ignoreCase = " s"
 			}
 		}

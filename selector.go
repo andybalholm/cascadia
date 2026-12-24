@@ -215,7 +215,13 @@ type tagSelector struct {
 
 // Matches elements with a given tag name.
 func (t tagSelector) Match(n *html.Node) bool {
-	return n.Type == html.ElementNode && n.Data == t.tag
+	if n.Type != html.ElementNode {
+		return false
+	}
+	if n.Namespace == "" {
+		return n.Data == toLowerASCII(t.tag)
+	}
+	return n.Data == t.tag
 }
 
 func (c tagSelector) Specificity() Specificity {
@@ -359,11 +365,20 @@ func matchAttribute(n *html.Node, key string, f func(string) bool) bool {
 		return false
 	}
 	for _, a := range n.Attr {
-		if a.Key == key && f(a.Val) {
+		if matchAttrKey(n, a, key) && f(a.Val) {
 			return true
 		}
 	}
 	return false
+}
+
+// matchAttrKey reports whether a's name matches the selector key: on HTML
+// elements the name compares lowercased, on other elements in original case.
+func matchAttrKey(n *html.Node, a html.Attribute, key string) bool {
+	if n.Namespace == "" {
+		return a.Key == toLowerASCII(key)
+	}
+	return a.Key == key
 }
 
 // attributeNotEqualMatch matches elements where
@@ -373,7 +388,7 @@ func attributeNotEqualMatch(key, val string, n *html.Node, ignoreCase bool) bool
 		return false
 	}
 	for _, a := range n.Attr {
-		if a.Key == key && matchInsensitiveValue(a.Val, val, ignoreCase) {
+		if matchAttrKey(n, a, key) && matchInsensitiveValue(a.Val, val, ignoreCase) {
 			return false
 		}
 	}
