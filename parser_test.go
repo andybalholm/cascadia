@@ -168,3 +168,29 @@ func TestPseudoElementPlacement(t *testing.T) {
 		}
 	}
 }
+
+// A functional pseudo-class with no closing parenthesis must be a parse error. The
+// parser reports "expected ')' but didn't find it" when consumeClosingParenthesis
+// finds nothing, and this pins that: without it, returning true instead of false
+// there makes the whole suite pass while :not(a, :has(a and :nth-child(2n+1 parse.
+func TestUnterminatedFunctionalPseudoClass(t *testing.T) {
+	const want = "expected ')' but didn't find it"
+
+	for _, source := range []string{":not(a", ":has(a", ":nth-child(2n+1"} {
+		_, err := ParseGroup(source)
+		if err == nil {
+			t.Errorf("parsing %q: got no error, want %q", source, want)
+			continue
+		}
+		if err.Error() != want {
+			t.Errorf("parsing %q: got error %q, want %q", source, err, want)
+		}
+	}
+
+	// The closed forms parse, so the pin is the missing parenthesis.
+	for _, source := range []string{":not(a)", ":has(a)", ":nth-child(2n+1)"} {
+		if _, err := ParseGroup(source); err != nil {
+			t.Errorf("parsing %q: unexpected error %s", source, err)
+		}
+	}
+}
