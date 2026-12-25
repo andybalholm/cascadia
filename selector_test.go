@@ -1001,6 +1001,20 @@ var selectorTests = []selectorTest{
 			`<div class="class2"></div>`,
 		},
 	},
+	{
+		`<a id="1" href="#">x</a><p id="2"><input id="3"></p>`,
+		`a, input:focus-visible, p:focus-within`,
+		[]string{
+			`<a href="#" id="1">x</a>`,
+		},
+	},
+	{
+		`<a id="1" href="#">x</a>`,
+		`a:not(:focus-visible)`,
+		[]string{
+			`<a href="#" id="1">x</a>`,
+		},
+	},
 }
 
 func setup(selector, testHTML string) (Selector, *html.Node, error) {

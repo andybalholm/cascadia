@@ -127,7 +127,7 @@ func TestCompareSpecificity(t *testing.T) {
 }
 
 // A pseudo-class that cannot match in a static document (:hover, :visited,
-// :active, :focus, :target) still counts as one pseudo-class in the
+// :active, :focus, :focus-visible, :focus-within, :target) still counts as one pseudo-class in the
 // specificity, as CSS Selectors Level 4 defines it.
 func TestSpecificityUnmatchablePseudoClasses(t *testing.T) {
 	for _, test := range []struct {
@@ -138,6 +138,8 @@ func TestSpecificityUnmatchablePseudoClasses(t *testing.T) {
 		{":visited", Specificity{0, 1, 0}},
 		{":active", Specificity{0, 1, 0}},
 		{":focus", Specificity{0, 1, 0}},
+		{":focus-visible", Specificity{0, 1, 0}},
+		{":focus-within", Specificity{0, 1, 0}},
 		{":target", Specificity{0, 1, 0}},
 		{"a:hover", Specificity{0, 1, 1}},
 		{"#foo:visited", Specificity{1, 1, 0}},
