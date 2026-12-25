@@ -1148,6 +1148,38 @@ func TestEmptyUnicodeSpace(t *testing.T) {
 	}
 }
 
+func TestContainsMatchesOnlyElements(t *testing.T) {
+	doc, err := html.Parse(strings.NewReader(`<div><p>one</p><!--one--></div>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		selector string
+		want     int
+	}{
+		{`:contains("one")`, 4}, // html, body, div, p
+		{`:contains("")`, 5},    // every element, incl. head
+		{`:containsOwn("")`, 5}, // every element, incl. head
+		{`:matches(one)`, 4},    // html, body, div, p
+		{`:matches(^$)`, 1},     // head
+		{`:matchesOwn(^$)`, 4},  // html, head, body, div
+	} {
+		sel, err := Parse(test.selector)
+		if err != nil {
+			t.Fatalf("Parse(%q): %v", test.selector, err)
+		}
+		nodes := QueryAll(doc, sel)
+		if len(nodes) != test.want {
+			t.Errorf("%s matched %d nodes, want %d", test.selector, len(nodes), test.want)
+		}
+		for _, n := range nodes {
+			if n.Type != html.ElementNode {
+				t.Errorf("%s matched a %v node %q", test.selector, n.Type, n.Data)
+			}
+		}
+	}
+}
+
 type testPseudo struct {
 	HTML, selector string
 	spec           Specificity
