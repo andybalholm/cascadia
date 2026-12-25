@@ -2,6 +2,7 @@ package cascadia
 
 import (
 	"bytes"
+	"fmt"
 	"regexp"
 	"strings"
 	"unicode/utf8"
@@ -631,7 +632,66 @@ func (s checkedPseudoClassSelector) Match(n *html.Node) bool {
 			return t == "checkbox" || t == "radio"
 		})
 	case atom.Option:
-		return hasAttr(n, "selected")
+		return isSelectedOption(n)
+	}
+	return false
+}
+
+// isSelectedOption reports whether a browser selects n, an option element, when
+// it loads the page. In a select element without a multiple attribute, that is
+// the last option with a selected attribute or, in a drop-down box without any,
+// the first one that isn't disabled.
+// https://html.spec.whatwg.org/multipage/form-elements.html#selectedness-setting-algorithm
+func isSelectedOption(n *html.Node) bool {
+	marked := func(o *html.Node) bool { return hasAttr(o, "selected") }
+	enabled := func(o *html.Node) bool {
+		return !hasAttr(o, "disabled") &&
+			!(o.Parent.DataAtom == atom.Optgroup && hasAttr(o.Parent, "disabled"))
+	}
+
+	sel := n.Parent
+	for sel != nil && sel.DataAtom != atom.Select {
+		sel = sel.Parent
+	}
+	if sel == nil || hasAttr(sel, "multiple") {
+		return marked(n)
+	}
+
+	if marked(n) {
+		for p := n; p != sel; p = p.Parent {
+			for s := p.NextSibling; s != nil; s = s.NextSibling {
+				if hasOption(s, marked) {
+					return false
+				}
+			}
+		}
+		return true
+	}
+
+	rows := 0
+	matchAttribute(sel, "size", func(v string) bool { fmt.Sscanf(v, "%d", &rows); return true })
+	if rows > 1 || !enabled(n) {
+		return false
+	}
+	for p := n; p != sel; p = p.Parent {
+		for s := p.PrevSibling; s != nil; s = s.PrevSibling {
+			if hasOption(s, enabled) {
+				return false
+			}
+		}
+	}
+	return !hasOption(sel, marked)
+}
+
+// hasOption reports whether n is, or contains, an option element matching f.
+func hasOption(n *html.Node, f func(*html.Node) bool) bool {
+	if n.DataAtom == atom.Option && f(n) {
+		return true
+	}
+	for c := range n.ChildNodes() {
+		if hasOption(c, f) {
+			return true
+		}
 	}
 	return false
 }
