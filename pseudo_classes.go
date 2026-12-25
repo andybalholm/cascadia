@@ -565,11 +565,10 @@ func (s enabledPseudoClassSelector) Match(n *html.Node) bool {
 		return false
 	}
 	switch n.DataAtom {
-	case atom.Optgroup, atom.Menuitem:
+	case atom.Menuitem:
 		return !hasAttr(n, "disabled")
-	case atom.Option:
-		return !hasAttr(n, "disabled") && !inDisabledFieldset(n) &&
-			!(n.Parent != nil && n.Parent.DataAtom == atom.Optgroup && hasAttr(n.Parent, "disabled"))
+	case atom.Optgroup, atom.Option:
+		return !optionDisabled(n) && !inDisabledSelect(n)
 	case atom.Button, atom.Input, atom.Select, atom.Textarea, atom.Fieldset:
 		return !hasAttr(n, "disabled") && !inDisabledFieldset(n)
 	}
@@ -585,15 +584,64 @@ func (s disabledPseudoClassSelector) Match(n *html.Node) bool {
 		return false
 	}
 	switch n.DataAtom {
-	case atom.Optgroup, atom.Menuitem:
+	case atom.Menuitem:
 		return hasAttr(n, "disabled")
-	case atom.Option:
-		return hasAttr(n, "disabled") || inDisabledFieldset(n) ||
-			(n.Parent != nil && n.Parent.DataAtom == atom.Optgroup && hasAttr(n.Parent, "disabled"))
+	case atom.Optgroup, atom.Option:
+		return optionDisabled(n) || inDisabledSelect(n)
 	case atom.Button, atom.Input, atom.Select, atom.Textarea, atom.Fieldset:
 		return hasAttr(n, "disabled") || inDisabledFieldset(n)
 	}
 	return false
+}
+
+// optionDisabled reports whether n, an option or optgroup element, is disabled
+// by its own disabled attribute or, for an option, by that of the nearest
+// optgroup it belongs to.
+// https://html.spec.whatwg.org/multipage/form-elements.html#concept-option-disabled
+func optionDisabled(n *html.Node) bool {
+	if hasAttr(n, "disabled") {
+		return true
+	}
+	if n.DataAtom != atom.Option {
+		return false
+	}
+	for p := n.Parent; p != nil; p = p.Parent {
+		switch p.DataAtom {
+		case atom.Select, atom.Hr, atom.Datalist, atom.Option:
+			return false
+		case atom.Optgroup:
+			return hasAttr(p, "disabled")
+		}
+	}
+	return false
+}
+
+// nearestSelect returns the select element that n, an option or optgroup
+// element, belongs to, or nil if there is none.
+// https://html.spec.whatwg.org/multipage/form-elements.html#option-element-nearest-ancestor-select
+func nearestSelect(n *html.Node) *html.Node {
+	inOptgroup := false
+	for p := n.Parent; p != nil; p = p.Parent {
+		switch p.DataAtom {
+		case atom.Select:
+			return p
+		case atom.Datalist, atom.Hr, atom.Option:
+			return nil
+		case atom.Optgroup:
+			if inOptgroup {
+				return nil
+			}
+			inOptgroup = true
+		}
+	}
+	return nil
+}
+
+// inDisabledSelect reports whether n, an option or optgroup element, belongs
+// to a select element that is disabled, by its own attribute or by a fieldset.
+func inDisabledSelect(n *html.Node) bool {
+	s := nearestSelect(n)
+	return s != nil && (hasAttr(s, "disabled") || inDisabledFieldset(s))
 }
 
 func hasLegendInPreviousSiblings(n *html.Node) bool {
