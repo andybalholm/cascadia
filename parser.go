@@ -153,6 +153,29 @@ func toLowerASCII(s string) string {
 	return string(b)
 }
 
+// equalFoldASCII reports whether a and b are equal under ASCII
+// case-insensitive comparison. It folds only ASCII capital letters and
+// never allocates, unlike comparing against toLowerASCII(s), which
+// allocates a new string whenever s contains a capital letter.
+func equalFoldASCII(a, b string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := 0; i < len(a); i++ {
+		ca, cb := a[i], b[i]
+		if 'A' <= ca && ca <= 'Z' {
+			ca += 'a' - 'A'
+		}
+		if 'A' <= cb && cb <= 'Z' {
+			cb += 'a' - 'A'
+		}
+		if ca != cb {
+			return false
+		}
+	}
+	return true
+}
+
 func hexDigit(c byte) bool {
 	return '0' <= c && c <= '9' || 'a' <= c && c <= 'f' || 'A' <= c && c <= 'F'
 }

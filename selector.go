@@ -219,7 +219,7 @@ func (t tagSelector) Match(n *html.Node) bool {
 		return false
 	}
 	if n.Namespace == "" {
-		return n.Data == toLowerASCII(t.tag)
+		return equalFoldASCII(n.Data, t.tag)
 	}
 	return n.Data == t.tag
 }
@@ -376,7 +376,7 @@ func matchAttribute(n *html.Node, key string, f func(string) bool) bool {
 // elements the name compares lowercased, on other elements in original case.
 func matchAttrKey(n *html.Node, a html.Attribute, key string) bool {
 	if n.Namespace == "" {
-		return a.Key == toLowerASCII(key)
+		return equalFoldASCII(a.Key, key)
 	}
 	return a.Key == key
 }
