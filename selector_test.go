@@ -994,6 +994,26 @@ var selectorTests = []selectorTest{
 		[]string{`<option>C</option>`},
 	},
 	{
+		`<select disabled><optgroup><option>A</option></optgroup><option>B</option></select><select><option>C</option></select>`,
+		"option:disabled, optgroup:disabled",
+		[]string{`<optgroup><option>A</option></optgroup>`, `<option>A</option>`, `<option>B</option>`},
+	},
+	{
+		`<select disabled><optgroup><option>A</option></optgroup><option>B</option></select><select><option>C</option></select>`,
+		"option:enabled, optgroup:enabled",
+		[]string{`<option>C</option>`},
+	},
+	{
+		`<fieldset disabled><select><option>A</option></select><datalist><option>B</option></datalist></fieldset>`,
+		"option:disabled",
+		[]string{`<option>A</option>`},
+	},
+	{
+		`<fieldset disabled><select><option>A</option></select><datalist><option>B</option></datalist></fieldset>`,
+		"option:enabled",
+		[]string{`<option>B</option>`},
+	},
+	{
 		`<div class=class1></div><div class=class2></div><div class=class3></div>`,
 		"div.class1, div.class2",
 		[]string{
