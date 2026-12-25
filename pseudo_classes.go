@@ -189,6 +189,9 @@ type containsPseudoClassSelector struct {
 }
 
 func (s containsPseudoClassSelector) Match(n *html.Node) bool {
+	if n.Type != html.ElementNode {
+		return false
+	}
 	if !hasNodeText(n, s.own) {
 		return s.value == ""
 	}
@@ -214,6 +217,9 @@ type regexpPseudoClassSelector struct {
 }
 
 func (s regexpPseudoClassSelector) Match(n *html.Node) bool {
+	if n.Type != html.ElementNode {
+		return false
+	}
 	if !hasNodeText(n, s.own) {
 		return s.regexp.MatchString("")
 	}
