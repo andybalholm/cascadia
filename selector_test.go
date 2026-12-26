@@ -47,6 +47,31 @@ var selectorTests = []selectorTest{
 		},
 	},
 	{
+		`<select><option>A</option><option>B</option></select>`,
+		"option:checked",
+		[]string{`<option>A</option>`},
+	},
+	{
+		`<select><option disabled>A</option><optgroup disabled><option>B</option></optgroup><option>C</option></select>`,
+		"option:checked",
+		[]string{`<option>C</option>`},
+	},
+	{
+		`<select><option selected>A</option><option selected>B</option><option>C</option></select>`,
+		"option:checked",
+		[]string{`<option selected="">B</option>`},
+	},
+	{
+		`<select multiple><option selected>A</option><option selected>B</option><option>C</option></select>`,
+		"option:checked",
+		[]string{`<option selected="">A</option>`, `<option selected="">B</option>`},
+	},
+	{
+		`<select multiple><option>A</option></select><select size=2><option>B</option></select><datalist><option>C</option></datalist>`,
+		"option:checked",
+		[]string{},
+	},
+	{
 		`<!-- comment --><html><head></head><body>text</body></html>`,
 		"*",
 		[]string{
