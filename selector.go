@@ -2,6 +2,7 @@ package cascadia
 
 import (
 	"fmt"
+	"iter"
 	"regexp"
 	"strings"
 
@@ -559,70 +560,138 @@ type combinedSelector struct {
 }
 
 func (t combinedSelector) Match(n *html.Node) bool {
-	if t.first == nil {
-		return false // maybe we should panic
+	if !t.second.Match(n) {
+		return false
 	}
+
+	// Chains of combinedSelectors can blow up to exponential time, so we
+	// nned to give them special treatment.
+	_, firstIsCombined := t.first.(combinedSelector)
+
 	switch t.combinator {
-	case 0:
-		return t.first.Match(n)
 	case ' ':
-		return descendantMatch(t.first, t.second, n)
+		if !firstIsCombined {
+			for ancestor := range ancestorElements(n) {
+				if t.first.Match(ancestor) {
+					return true
+				}
+			}
+			return false
+		}
 	case '>':
-		return childMatch(t.first, t.second, n)
+		return n.Parent != nil && t.first.Match(n.Parent)
 	case '+':
-		return siblingMatch(t.first, t.second, true, n)
+		sibling := previousSiblingElement(n)
+		return sibling != nil && t.first.Match(sibling)
 	case '~':
-		return siblingMatch(t.first, t.second, false, n)
+		if !firstIsCombined {
+			for sibling := range precedingSiblingElements(n) {
+				if t.first.Match(sibling) {
+					return true
+				}
+			}
+			return false
+		}
 	default:
 		panic("unknown combinator")
 	}
-}
 
-// matches an element if it matches d and has an ancestor that matches a.
-func descendantMatch(a, d Matcher, n *html.Node) bool {
-	if !d.Match(n) {
-		return false
+	// If we get here, we have the kind of chain of selectors that could have
+	// an exponential blowup of backtracking. So we use an algorithm based
+	// on building sets of elements, instead of checking individual elements
+	// and backtracking.
+	elements := map[*html.Node]bool{
+		n: true,
 	}
-
-	for p := n.Parent; p != nil; p = p.Parent {
-		if a.Match(p) {
-			return true
-		}
-	}
-
-	return false
-}
-
-// matches an element if it matches d and its parent matches a.
-func childMatch(a, d Matcher, n *html.Node) bool {
-	return d.Match(n) && n.Parent != nil && a.Match(n.Parent)
-}
-
-// matches an element if it matches s2 and is preceded by an element that matches s1.
-// If adjacent is true, the sibling must be immediately before the element.
-func siblingMatch(s1, s2 Matcher, adjacent bool, n *html.Node) bool {
-	if !s2.Match(n) {
-		return false
-	}
-
-	if adjacent {
-		for n = n.PrevSibling; n != nil; n = n.PrevSibling {
-			if n.Type == html.TextNode || n.Type == html.CommentNode {
-				continue
+	currentStep := t
+	for {
+		// Build a set of possible elements based on the combinator.
+		contextElements := make(map[*html.Node]bool)
+		for e := range elements {
+			switch currentStep.combinator {
+			case ' ':
+				for ancestor := range ancestorElements(e) {
+					contextElements[ancestor] = true
+				}
+			case '>':
+				if e.Parent != nil && e.Parent.Type == html.ElementNode {
+					contextElements[e.Parent] = true
+				}
+			case '+':
+				sibling := previousSiblingElement(e)
+				if sibling != nil {
+					contextElements[sibling] = true
+				}
+			case '~':
+				for sibling := range precedingSiblingElements(e) {
+					contextElements[sibling] = true
+				}
+			default:
+				panic("unknown combinator")
 			}
-			return s1.Match(n)
 		}
-		return false
-	}
 
-	// Walk backwards looking for element that matches s1
-	for c := n.PrevSibling; c != nil; c = c.PrevSibling {
-		if s1.Match(c) {
-			return true
+		if len(contextElements) == 0 {
+			return false
+		}
+
+		switch nextStep := currentStep.first.(type) {
+		case combinedSelector:
+			// Filter the set of possible elements, using the next selector in the chain.
+			for e := range contextElements {
+				if !nextStep.second.Match(e) {
+					delete(contextElements, e)
+				}
+			}
+			if len(contextElements) == 0 {
+				return false
+			}
+
+			// Pass the filtered list to the next step.
+			elements, currentStep = contextElements, nextStep
+
+		default:
+			// This is the last step in the chain, so we just check the possible elements
+			// against the last selector.
+			for e := range contextElements {
+				if nextStep.Match(e) {
+					return true
+				}
+			}
+			return false
 		}
 	}
+}
 
-	return false
+func ancestorElements(n *html.Node) iter.Seq[*html.Node] {
+	return func(yield func(*html.Node) bool) {
+		for p := n.Parent; p != nil && p.Type == html.ElementNode; p = p.Parent {
+			if !yield(p) {
+				return
+			}
+		}
+	}
+}
+
+func previousSiblingElement(n *html.Node) *html.Node {
+	for n = n.PrevSibling; n != nil; n = n.PrevSibling {
+		if n.Type == html.ElementNode {
+			return n
+		}
+	}
+	return nil
+}
+
+func precedingSiblingElements(n *html.Node) iter.Seq[*html.Node] {
+	return func(yield func(*html.Node) bool) {
+		for n = n.PrevSibling; n != nil; n = n.PrevSibling {
+			if n.Type == html.ElementNode {
+				if !yield(n) {
+					return
+				}
+			}
+		}
+	}
 }
 
 func (s combinedSelector) Specificity() Specificity {
