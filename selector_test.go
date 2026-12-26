@@ -72,6 +72,11 @@ var selectorTests = []selectorTest{
 		[]string{},
 	},
 	{
+		`<select><optgroup><option>A</option></optgroup><optgroup><option selected>B</option></optgroup></select>`,
+		"option:checked",
+		[]string{`<option selected="">B</option>`},
+	},
+	{
 		`<!-- comment --><html><head></head><body>text</body></html>`,
 		"*",
 		[]string{

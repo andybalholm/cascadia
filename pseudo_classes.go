@@ -699,33 +699,37 @@ func optionsInSelectElement(s *html.Node) iter.Seq[*html.Node] {
 		inOptgroup := false
 		n := s.FirstChild
 		for n != nil {
-			switch n.Data {
-			case "option":
-				if !yield(n) {
-					return
-				}
-				n = n.NextSibling
-			case "optgroup":
-				if !inOptgroup {
-					inOptgroup = true
+			if n.Type == html.ElementNode {
+				switch n.Data {
+				case "option":
+					if !yield(n) {
+						return
+					}
+					n = n.NextSibling
+				case "optgroup":
+					if !inOptgroup {
+						inOptgroup = true
+						stack = append(stack, n)
+						n = n.FirstChild
+					} else {
+						// Skip this node's descendants
+						n = n.NextSibling
+					}
+				case "select", "hr", "datalist", "selectedcontent":
+					// Skip  this node's descendants.
+					n = n.NextSibling
+				default:
 					stack = append(stack, n)
 					n = n.FirstChild
-				} else {
-					// Skip this node's descendants
-					n = n.NextSibling
 				}
-			case "select", "hr", "datalist", "selectedcontent":
-				// Skip  this node's descendants.
+			} else {
 				n = n.NextSibling
-			default:
-				stack = append(stack, n)
-				n = n.FirstChild
 			}
 
 			for n == nil && len(stack) > 0 {
 				popped := stack[len(stack)-1]
 				stack = stack[:len(stack)-1]
-				if popped.DataAtom == atom.Option {
+				if popped.DataAtom == atom.Optgroup {
 					inOptgroup = false
 				}
 				n = popped.NextSibling
