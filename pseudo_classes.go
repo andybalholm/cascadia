@@ -2,8 +2,9 @@ package cascadia
 
 import (
 	"bytes"
-	"fmt"
+	"iter"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -691,50 +692,88 @@ func (s checkedPseudoClassSelector) Match(n *html.Node) bool {
 	return false
 }
 
+// optionsInSelectElement implements https://html.spec.whatwg.org/multipage/form-elements.html#concept-select-option-list
+func optionsInSelectElement(s *html.Node) iter.Seq[*html.Node] {
+	return func(yield func(*html.Node) bool) {
+		var stack []*html.Node
+		inOptgroup := false
+		n := s.FirstChild
+		for n != nil {
+			switch n.Data {
+			case "option":
+				if !yield(n) {
+					return
+				}
+				n = n.NextSibling
+			case "optgroup":
+				if !inOptgroup {
+					inOptgroup = true
+					stack = append(stack, n)
+					n = n.FirstChild
+				} else {
+					// Skip this node's descendants
+					n = n.NextSibling
+				}
+			case "select", "hr", "datalist", "selectedcontent":
+				// Skip  this node's descendants.
+				n = n.NextSibling
+			default:
+				stack = append(stack, n)
+				n = n.FirstChild
+			}
+
+			for n == nil && len(stack) > 0 {
+				popped := stack[len(stack)-1]
+				stack = stack[:len(stack)-1]
+				if popped.DataAtom == atom.Option {
+					inOptgroup = false
+				}
+				n = popped.NextSibling
+			}
+		}
+	}
+}
+
 // isSelectedOption reports whether a browser selects n, an option element, when
 // it loads the page. In a select element without a multiple attribute, that is
 // the last option with a selected attribute or, in a drop-down box without any,
 // the first one that isn't disabled.
 // https://html.spec.whatwg.org/multipage/form-elements.html#selectedness-setting-algorithm
 func isSelectedOption(n *html.Node) bool {
-	marked := func(o *html.Node) bool { return hasAttr(o, "selected") }
-	enabled := func(o *html.Node) bool {
-		return !hasAttr(o, "disabled") &&
-			!(o.Parent.DataAtom == atom.Optgroup && hasAttr(o.Parent, "disabled"))
+	selectElement := nearestSelect(n)
+	if selectElement == nil || hasAttr(selectElement, "multiple") {
+		return hasAttr(n, "selected")
 	}
 
-	sel := n.Parent
-	for sel != nil && sel.DataAtom != atom.Select {
-		sel = sel.Parent
-	}
-	if sel == nil || hasAttr(sel, "multiple") {
-		return marked(n)
-	}
-
-	if marked(n) {
-		for p := n; p != sel; p = p.Parent {
-			for s := p.NextSibling; s != nil; s = s.NextSibling {
-				if hasOption(s, marked) {
-					return false
-				}
-			}
+	var firstEnabledOption, lastSelectedOption *html.Node
+	for o := range optionsInSelectElement(selectElement) {
+		if hasAttr(o, "selected") {
+			lastSelectedOption = o
 		}
-		return true
-	}
-
-	rows := 0
-	matchAttribute(sel, "size", func(v string) bool { fmt.Sscanf(v, "%d", &rows); return true })
-	if rows > 1 || !enabled(n) {
-		return false
-	}
-	for p := n; p != sel; p = p.Parent {
-		for s := p.PrevSibling; s != nil; s = s.PrevSibling {
-			if hasOption(s, enabled) {
-				return false
-			}
+		if firstEnabledOption == nil && !optionDisabled(o) {
+			firstEnabledOption = o
 		}
 	}
-	return !hasOption(sel, marked)
+
+	if lastSelectedOption != nil {
+		return n == lastSelectedOption
+	}
+
+	displaySize := 1
+	for _, a := range selectElement.Attr {
+		if a.Key == "size" {
+			if s, err := strconv.Atoi(a.Val); err == nil && s >= 0 {
+				displaySize = s
+			}
+			break
+		}
+	}
+
+	if displaySize == 1 {
+		return n == firstEnabledOption
+	}
+
+	return false
 }
 
 // hasOption reports whether n is, or contains, an option element matching f.
