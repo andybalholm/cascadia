@@ -541,8 +541,9 @@ type linkPseudoClassSelector struct {
 
 // Match implements :link and :any-link. Without visited-link state the
 // two pseudo-classes select the same elements.
+// https://html.spec.whatwg.org/multipage/semantics-other.html#selector-link
 func (s linkPseudoClassSelector) Match(n *html.Node) bool {
-	return (n.DataAtom == atom.A || n.DataAtom == atom.Area || n.DataAtom == atom.Link) && hasAttr(n, "href")
+	return (n.DataAtom == atom.A || n.DataAtom == atom.Area) && hasAttr(n, "href")
 }
 
 type langPseudoClassSelector struct {

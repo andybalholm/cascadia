@@ -1006,7 +1006,14 @@ var selectorTests = []selectorTest{
 		`<html><head><link href="x"></head><body><a href="x"></a><area href="x"><a></a><input></body></html>`,
 		":any-link",
 		[]string{
-			`<link href="x"/>`,
+			`<a href="x"></a>`,
+			`<area href="x"/>`,
+		},
+	},
+	{
+		`<html><head><link href="x"></head><body><a href="x"></a><area href="x"><a></a><input></body></html>`,
+		":link",
+		[]string{
 			`<a href="x"></a>`,
 			`<area href="x"/>`,
 		},

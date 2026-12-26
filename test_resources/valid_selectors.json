@@ -880,12 +880,9 @@
     "level": 1
   },
   {
-    "name": ":link and :visited pseudo-class selectors, matching link elements with href attributes",
+    "name": ":link and :visited pseudo-class selectors, matching no elements",
     "selector": "#head :link, #head :visited",
-    "expect": [
-      "pseudo-link-link1",
-      "pseudo-link-link2"
-    ],
+    "expect": [],
     "exclude": [
       "element",
       "fragment",
