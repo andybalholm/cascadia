@@ -224,12 +224,19 @@ func (c compoundSelector) String() string {
 	return s
 }
 
-func (c combinedSelector) String() string {
-	start := c.first.String()
-	if c.second != nil {
-		start += fmt.Sprintf(" %s %s", string(c.combinator), c.second.String())
+func (c chainSelector) String() string {
+	var b strings.Builder
+	for i, step := range c.steps {
+		if i > 0 {
+			// Byte-identical to the previous tree serialization,
+			// including three spaces around a descendant combinator.
+			b.WriteByte(' ')
+			b.WriteByte(step.combinator)
+			b.WriteByte(' ')
+		}
+		b.WriteString(step.compound.String())
 	}
-	return start
+	return b.String()
 }
 
 func (c SelectorGroup) String() string {
