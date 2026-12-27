@@ -764,21 +764,30 @@ func isSelectedOption(n *html.Node) bool {
 		return n == lastSelectedOption
 	}
 
-	displaySize := 1
+	return n == firstEnabledOption && nonMultipleSelectDisplaySize(selectElement) == 1
+}
+
+// nonMultipleSelectDisplaySize applies the HTML non-negative integer parsing
+// rules to a select's size attribute. Without a valid size, it defaults to 1.
+func nonMultipleSelectDisplaySize(selectElement *html.Node) int {
 	for _, a := range selectElement.Attr {
-		if a.Key == "size" {
-			if s, err := strconv.Atoi(a.Val); err == nil && s >= 0 {
-				displaySize = s
-			}
-			break
+		if a.Key != "size" || a.Namespace != "" {
+			continue
 		}
+		value := strings.TrimLeft(a.Val, " \t\r\n\f")
+		end := 0
+		if len(value) > 0 && (value[0] == '+' || value[0] == '-') {
+			end++
+		}
+		for end < len(value) && '0' <= value[end] && value[end] <= '9' {
+			end++
+		}
+		if size, err := strconv.Atoi(value[:end]); err == nil && size >= 0 {
+			return size
+		}
+		break
 	}
-
-	if displaySize == 1 {
-		return n == firstEnabledOption
-	}
-
-	return false
+	return 1
 }
 
 // hasOption reports whether n is, or contains, an option element matching f.
