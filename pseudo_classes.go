@@ -764,30 +764,35 @@ func isSelectedOption(n *html.Node) bool {
 		return n == lastSelectedOption
 	}
 
-	return n == firstEnabledOption && nonMultipleSelectDisplaySize(selectElement) == 1
+	displaySize := 1
+	for _, a := range selectElement.Attr {
+		if a.Key == "size" {
+			if s, err := parseHTMLInteger(a.Val); err == nil && s >= 0 {
+				displaySize = s
+			}
+			break
+		}
+	}
+
+	if displaySize == 1 {
+		return n == firstEnabledOption
+	}
+
+	return false
 }
 
-// nonMultipleSelectDisplaySize applies the HTML non-negative integer parsing
-// rules to a select's size attribute. Without a valid size, it defaults to 1.
-func nonMultipleSelectDisplaySize(selectElement *html.Node) int {
-	for _, a := range selectElement.Attr {
-		if a.Key != "size" || a.Namespace != "" {
-			continue
-		}
-		value := strings.TrimLeft(a.Val, " \t\r\n\f")
-		end := 0
-		if len(value) > 0 && (value[0] == '+' || value[0] == '-') {
-			end++
-		}
-		for end < len(value) && '0' <= value[end] && value[end] <= '9' {
-			end++
-		}
-		if size, err := strconv.Atoi(value[:end]); err == nil && size >= 0 {
-			return size
-		}
-		break
+// parseHTMLInteger consumes an optional sign and a run of ASCII digits after
+// skipping leading ASCII whitespace.
+func parseHTMLInteger(value string) (int, error) {
+	value = strings.TrimLeft(value, " \t\r\n\f")
+	end := 0
+	if len(value) > 0 && (value[0] == '+' || value[0] == '-') {
+		end++
 	}
-	return 1
+	for end < len(value) && '0' <= value[end] && value[end] <= '9' {
+		end++
+	}
+	return strconv.Atoi(value[:end])
 }
 
 // hasOption reports whether n is, or contains, an option element matching f.
