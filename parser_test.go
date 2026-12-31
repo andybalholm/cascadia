@@ -168,3 +168,26 @@ func TestPseudoElementPlacement(t *testing.T) {
 		}
 	}
 }
+
+func TestParseUniversalSelectorAtEnd(t *testing.T) {
+	for _, test := range []struct{ input, same string }{
+		{`*|*`, `*`},
+		{`div *|*`, `div *`},
+	} {
+		s, err := Parse(test.input)
+		if err != nil {
+			t.Errorf("Parse(%q): %v", test.input, err)
+			continue
+		}
+		want, err := Parse(test.same)
+		if err != nil {
+			t.Fatalf("Parse(%q): %v", test.same, err)
+		}
+		if got := s.String(); got != want.String() {
+			t.Errorf("Parse(%q).String() = %q, want %q", test.input, got, want.String())
+		}
+	}
+	if _, err := Parse(`*|`); err == nil {
+		t.Errorf("Parse(%q) succeeded, want an error", `*|`)
+	}
+}
