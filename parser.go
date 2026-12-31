@@ -314,34 +314,52 @@ loop:
 	return result, nil
 }
 
-// parseRegex parses a regular expression; the end is defined by encountering an
-// unmatched closing ')' or ']' which is not consumed
-func (p *parser) parseRegex() (rx *regexp.Regexp, err error) {
+// parseRegex parses a regular expression, which goes up to the first closer
+// (')' or ']') that isn't part of it. The closer is not consumed.
+func (p *parser) parseRegex(closer byte) (rx *regexp.Regexp, err error) {
 	i := p.i
 	if i >= len(p.s) {
 		return nil, errors.New("expected regular expression, found EOF instead")
 	}
-
-	// number of open parens or brackets;
-	// when it becomes negative, finished parsing regex
-	open := 0
-
+	groups := 0
+	// In an attribute selector, a ']' can also be the partner of a '\[', as in
+	// [title#=\[a]]. Take it that way unless no other ']' is left for the end.
+	brackets, firstCloser := 0, -1
 loop:
 	for i < len(p.s) {
-		switch p.s[i] {
-		case '(', '[':
-			open++
-		case ')', ']':
-			open--
-			if open < 0 {
+		c := p.s[i]
+		switch {
+		case c == closer && groups == 0:
+			if brackets == 0 {
 				break loop
 			}
+			brackets--
+			if firstCloser == -1 {
+				firstCloser = i
+			}
+		case c == '\\':
+			i++
+			if closer == ']' && groups == 0 && i < len(p.s) {
+				if p.s[i] == '[' {
+					brackets++
+				} else if p.s[i] == ']' && brackets > 0 {
+					brackets--
+				}
+			}
+		case c == '[':
+			i = regexClassEnd(p.s, i)
+		case c == '(':
+			groups++
+		case c == ')' && groups > 0:
+			groups--
 		}
 		i++
 	}
-
 	if i >= len(p.s) {
-		return nil, errors.New("EOF in regular expression")
+		if firstCloser == -1 {
+			return nil, errors.New("EOF in regular expression")
+		}
+		i = firstCloser
 	}
 	if i == p.i {
 		return nil, fmt.Errorf("expected regular expression, found %c instead", p.s[i])
@@ -349,6 +367,32 @@ loop:
 	rx, err = regexp.Compile(p.s[p.i:i])
 	p.i = i
 	return rx, err
+}
+
+// regexNamedClass matches a class like [:alpha:] inside of a character class.
+var regexNamedClass = regexp.MustCompile(`^\[:\^?\w+:\]`)
+
+// regexClassEnd returns the position of the ']' that ends the character class
+// of a regular expression that starts at s[i], or len(s) if there is none.
+func regexClassEnd(s string, i int) int {
+	i++
+	if i < len(s) && s[i] == '^' {
+		i++
+	}
+	// A ']' at the start is part of the class.
+	if i < len(s) && s[i] == ']' {
+		i++
+	}
+	for i < len(s) && s[i] != ']' {
+		switch s[i] {
+		case '\\':
+			i++
+		case '[':
+			i += max(len(regexNamedClass.FindString(s[i:]))-1, 0)
+		}
+		i++
+	}
+	return min(i, len(s))
 }
 
 // skipWhitespace consumes whitespace characters and comments.
@@ -548,7 +592,7 @@ func (p *parser) parseAttributeSelector() (attrSelector, error) {
 	var val string
 	var rx *regexp.Regexp
 	if op == "#=" {
-		rx, err = p.parseRegex()
+		rx, err = p.parseRegex(']')
 	} else {
 		switch p.s[p.i] {
 		case '\'', '"':
@@ -738,7 +782,7 @@ func (p *parser) parsePseudoclassSelector() (out Sel, pseudoElement string, err 
 		if !p.consumeParenthesis() {
 			return out, "", errExpectedParenthesis
 		}
-		rx, err := p.parseRegex()
+		rx, err := p.parseRegex(')')
 		if err != nil {
 			return out, "", err
 		}

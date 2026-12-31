@@ -2,6 +2,8 @@ package cascadia
 
 import (
 	"testing"
+
+	"golang.org/x/net/html"
 )
 
 var identifierTests = map[string]string{
@@ -120,6 +122,48 @@ func TestParseEmptyRegex(t *testing.T) {
 		}
 		if _, err := ParseGroup(s.String()); err != nil {
 			t.Errorf("ParseGroup(%q).String() = %q does not parse: %v", sel, s.String(), err)
+		}
+	}
+}
+
+func TestParseRegexBrackets(t *testing.T) {
+	// Escaped brackets, and brackets in a character class, don't group.
+	for _, tt := range []struct{ regex, match, noMatch string }{
+		{`^\d+\)`, "1) first", "1 first"},
+		{`\([^)]+\)`, "total (net)", "total ()"},
+		{`(\(|\[)a`, "[a]", "a"},
+		{`([(])`, "(", ")"},
+		{`([]x])`, "]", "y"},
+		{`([^]a])`, "b", "]a"},
+		{`([[:digit:]]\))`, "1)", ":)"},
+		{`[\])]`, "]", `\`},
+		{`\[a]`, "[a]", "a]"}, // the closing bracket is a literal
+		{`^\[`, "[a", "a["},
+		{`\[[^\]]`, "[a", "[]"},
+	} {
+		for _, sel := range []string{
+			`p:matches(` + tt.regex + `)`,
+			`[title#=` + tt.regex + `]`,
+			`a, p:not(:not(:matches(` + tt.regex + `))), b[title]`,
+		} {
+			s, err := ParseGroup(sel)
+			if err != nil {
+				t.Errorf("ParseGroup(%q): %v", sel, err)
+				continue
+			}
+			for text, want := range map[string]bool{tt.match: true, tt.noMatch: false} {
+				p := &html.Node{Type: html.ElementNode, Data: "p", Attr: []html.Attribute{{Key: "title", Val: text}}}
+				p.AppendChild(&html.Node{Type: html.TextNode, Data: text})
+				if got := s.Match(p); got != want {
+					t.Errorf("%q on %q: got %v, want %v", sel, text, got, want)
+				}
+			}
+		}
+	}
+
+	for _, sel := range []string{`:matches(\)`, `:matches([)`, `:matches(a\`, `:matches([a\`, `[title#=(]`, `[title#=[]`} {
+		if _, err := ParseGroup(sel); err == nil {
+			t.Errorf("ParseGroup(%q) succeeded, want an error", sel)
 		}
 	}
 }
