@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
 )
 
 var validSelectors []validSelector
@@ -1180,6 +1181,40 @@ func TestMatchers(t *testing.T) {
 
 		if !reflect.DeepEqual(matches, Selector(s.Match).Filter(matches)) {
 			t.Fatalf("inconsistent Filter result")
+		}
+	}
+}
+
+func TestDetachedChildSelectors(t *testing.T) {
+	context := &html.Node{Type: html.ElementNode, Data: "div", DataAtom: atom.Div}
+	nodes, err := html.ParseFragment(strings.NewReader(`<p class="item">one</p>two`), context)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		selector string
+		want     bool
+	}{
+		{":first-child", true},
+		{":last-child", true},
+		{":only-child", true},
+		{":first-of-type", true},
+		{":last-of-type", true},
+		{":only-of-type", true},
+		{":nth-child(odd)", true},
+		{":nth-last-of-type(-n+2)", true},
+		{":nth-child(1 of .item)", true},
+		{":nth-last-child(odd of .item)", true},
+		{":nth-child(2)", false},
+		{":nth-last-of-type(even)", false},
+		{":nth-child(1 of .other)", false},
+	} {
+		s := MustCompile(test.selector)
+		if got := s.Match(nodes[0]); got != test.want {
+			t.Errorf("%s on detached element: got %v, want %v", test.selector, got, test.want)
+		}
+		if s.Match(nodes[1]) {
+			t.Errorf("%s matched detached text", test.selector)
 		}
 	}
 }

@@ -321,11 +321,6 @@ func nthOfMatch(a, b int, last bool, of SelectorGroup, n *html.Node) bool {
 		return false
 	}
 
-	parent := n.Parent
-	if parent == nil {
-		return false
-	}
-
 	i := 0
 	if last {
 		for c := n; c != nil; c = c.NextSibling {
@@ -348,6 +343,16 @@ func nthOfMatch(a, b int, last bool, of SelectorGroup, n *html.Node) bool {
 	return i%a == 0 && i/a >= 0
 }
 
+// siblingBounds returns the first and last of n's inclusive siblings.
+// An element without a parent is its own only inclusive sibling.
+// https://www.w3.org/TR/selectors-4/#child-index
+func siblingBounds(n *html.Node) (first, last *html.Node) {
+	if n.Parent == nil {
+		return n, n
+	}
+	return n.Parent.FirstChild, n.Parent.LastChild
+}
+
 // nthChildMatch implements :nth-child(an+b).
 // If last is true, implements :nth-last-child instead.
 // If ofType is true, implements :nth-of-type instead.
@@ -356,14 +361,10 @@ func nthChildMatch(a, b int, last, ofType bool, n *html.Node) bool {
 		return false
 	}
 
-	parent := n.Parent
-	if parent == nil {
-		return false
-	}
-
+	first, _ := siblingBounds(n)
 	i := -1
 	count := 0
-	for c := parent.FirstChild; c != nil; c = c.NextSibling {
+	for c := first; c != nil; c = c.NextSibling {
 		if (c.Type != html.ElementNode) || (ofType && (c.Data != n.Data || c.Namespace != n.Namespace)) {
 			continue
 		}
@@ -400,13 +401,9 @@ func simpleNthChildMatch(b int, ofType bool, n *html.Node) bool {
 		return false
 	}
 
-	parent := n.Parent
-	if parent == nil {
-		return false
-	}
-
+	first, _ := siblingBounds(n)
 	count := 0
-	for c := parent.FirstChild; c != nil; c = c.NextSibling {
+	for c := first; c != nil; c = c.NextSibling {
 		if c.Type != html.ElementNode || (ofType && (c.Data != n.Data || c.Namespace != n.Namespace)) {
 			continue
 		}
@@ -428,13 +425,9 @@ func simpleNthLastChildMatch(b int, ofType bool, n *html.Node) bool {
 		return false
 	}
 
-	parent := n.Parent
-	if parent == nil {
-		return false
-	}
-
+	_, last := siblingBounds(n)
 	count := 0
-	for c := parent.LastChild; c != nil; c = c.PrevSibling {
+	for c := last; c != nil; c = c.PrevSibling {
 		if c.Type != html.ElementNode || (ofType && (c.Data != n.Data || c.Namespace != n.Namespace)) {
 			continue
 		}
@@ -461,13 +454,9 @@ func (s onlyChildPseudoClassSelector) Match(n *html.Node) bool {
 		return false
 	}
 
-	parent := n.Parent
-	if parent == nil {
-		return false
-	}
-
+	first, _ := siblingBounds(n)
 	count := 0
-	for c := parent.FirstChild; c != nil; c = c.NextSibling {
+	for c := first; c != nil; c = c.NextSibling {
 		if (c.Type != html.ElementNode) || (s.ofType && (c.Data != n.Data || c.Namespace != n.Namespace)) {
 			continue
 		}
