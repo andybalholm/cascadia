@@ -30,6 +30,34 @@ func countMatches(t *testing.T, root *html.Node, sel string) int {
 	return len(QueryAll(root, s))
 }
 
+func TestUnqualifiedAttributeNamespace(t *testing.T) {
+	root, err := html.Parse(strings.NewReader(`<svg xml:lang="fr">
+		<a xlink:href="old"></a>
+		<a xlink:href="old" href="new"></a>
+	</svg><a href="old"></a>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		selector string
+		want     int
+	}{
+		{"a[href]", 2},
+		{`a[href="old"]`, 1},
+		{`a[href!="old"]`, 2},
+		{`svg a[href^="o"]`, 0},
+		{`svg a[href="new"]`, 1},
+		{"svg[lang]", 0},
+		{"a:link", 3},
+		{"a:lang(fr)", 2},
+	} {
+		if got := countMatches(t, root, tc.selector); got != tc.want {
+			t.Errorf("%s: got %d matches, want %d", tc.selector, got, tc.want)
+		}
+	}
+}
+
 func TestForeignNamesMatch(t *testing.T) {
 	root, err := html.Parse(strings.NewReader(foreignDoc))
 	if err != nil {
