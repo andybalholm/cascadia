@@ -324,7 +324,7 @@ func (p *parser) parseRegex(closer byte) (rx *regexp.Regexp, err error) {
 	groups := 0
 	// In an attribute selector, a ']' can also be the partner of a '\[', as in
 	// [title#=\[a]]. Take it that way unless no other ']' is left for the end.
-	brackets, firstCloser := 0, -1
+	brackets, lastCloser := 0, -1
 loop:
 	for i < len(p.s) {
 		c := p.s[i]
@@ -334,9 +334,7 @@ loop:
 				break loop
 			}
 			brackets--
-			if firstCloser == -1 {
-				firstCloser = i
-			}
+			lastCloser = i
 		case c == '\\':
 			i++
 			if closer == ']' && groups == 0 && i < len(p.s) {
@@ -356,10 +354,10 @@ loop:
 		i++
 	}
 	if i >= len(p.s) {
-		if firstCloser == -1 {
+		if lastCloser == -1 {
 			return nil, errors.New("EOF in regular expression")
 		}
-		i = firstCloser
+		i = lastCloser
 	}
 	if i == p.i {
 		return nil, fmt.Errorf("expected regular expression, found %c instead", p.s[i])
