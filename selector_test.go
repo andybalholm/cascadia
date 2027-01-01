@@ -1083,6 +1083,42 @@ var selectorTests = []selectorTest{
 			`<a href="#" id="1">x</a>`,
 		},
 	},
+	{
+		`<form><input id="a" required><input id="b"><select id="c" required><option>x</option></select><textarea id="d"></textarea><input id="e" type="hidden" required><input id="f" type="hidden"><div id="g" required></div></form>`,
+		":required",
+		[]string{
+			`<input id="a" required=""/>`,
+			`<select id="c" required=""><option>x</option></select>`,
+		},
+	},
+	{
+		`<form><input id="a" required><input id="b"><select id="c" required><option>x</option></select><textarea id="d"></textarea><input id="e" type="hidden" required><input id="f" type="hidden"><div id="g" required></div></form>`,
+		":optional",
+		[]string{
+			`<input id="b"/>`,
+			`<textarea id="d"></textarea>`,
+		},
+	},
+	{
+		`<form><input id="a" type="checkbox" required><input id="b" type="radio" required><input id="c" type="file" required><input id="d" type="EMAIL" required><input id="e" type="unknown" required><input id="f" type="submit" required><input id="g" type="range" required><input id="h" type="color" required><textarea id="i" required></textarea></form>`,
+		"input:required, textarea:required",
+		[]string{
+			`<input id="a" type="checkbox" required=""/>`,
+			`<input id="b" type="radio" required=""/>`,
+			`<input id="c" type="file" required=""/>`,
+			`<input id="d" type="EMAIL" required=""/>`,
+			`<input id="e" type="unknown" required=""/>`,
+			`<textarea id="i" required=""></textarea>`,
+		},
+	},
+	{
+		`<form><input id="a" type="text"><input id="b" type="submit"><input id="c" type="button"><input id="d" type="image"><input id="e" type="reset"><select id="f"><option>x</option></select><button id="g" required></button></form>`,
+		":optional",
+		[]string{
+			`<input id="a" type="text"/>`,
+			`<select id="f"><option>x</option></select>`,
+		},
+	},
 }
 
 func setup(selector, testHTML string) (Selector, *html.Node, error) {
@@ -1129,6 +1165,25 @@ func TestSelectors(t *testing.T) {
 			if got != test.results[0] {
 				t.Errorf("MatchFirst: selector %s want %s, got %s", test.selector, test.results[0], got)
 			}
+		}
+	}
+}
+
+func TestRequiredOptionalSerializeAndSpecificity(t *testing.T) {
+	for _, selector := range []string{":required", ":optional", "input:required"} {
+		s, err := Parse(selector)
+		if err != nil {
+			t.Fatalf("error compiling %q: %s", selector, err)
+		}
+		if got := s.String(); got != selector {
+			t.Errorf("Parse(%q).String() = %q", selector, got)
+		}
+		want := Specificity{0, 1, 0}
+		if selector == "input:required" {
+			want = Specificity{0, 1, 1}
+		}
+		if got := s.Specificity(); got != want {
+			t.Errorf("%s: expected specificity %v, got %v", selector, want, got)
 		}
 	}
 }

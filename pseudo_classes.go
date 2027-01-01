@@ -598,6 +598,39 @@ func (s checkedPseudoClassSelector) Match(n *html.Node) bool {
 	return false
 }
 
+type requiredPseudoClassSelector struct {
+	abstractPseudoClass
+	optional bool // written as :optional
+}
+
+// Match implements :required and :optional. Only elements the required
+// attribute applies to can match either: select and textarea elements, and
+// input elements whose type is not hidden, range, color, or a button type.
+// An input with no type, or an unrecognized type, is in the text state, so
+// it can be required.
+// https://html.spec.whatwg.org/multipage/input.html#attr-input-required
+func (s requiredPseudoClassSelector) Match(n *html.Node) bool {
+	if n.Type != html.ElementNode {
+		return false
+	}
+	switch n.DataAtom {
+	case atom.Select, atom.Textarea:
+	case atom.Input:
+		if matchAttribute(n, "type", func(val string) bool {
+			switch toLowerASCII(val) {
+			case "hidden", "range", "color", "button", "reset", "submit", "image":
+				return true
+			}
+			return false
+		}) {
+			return false
+		}
+	default:
+		return false
+	}
+	return hasAttr(n, "required") != s.optional
+}
+
 // optionsInSelectElement implements https://html.spec.whatwg.org/multipage/form-elements.html#concept-select-option-list
 func optionsInSelectElement(s *html.Node) iter.Seq[*html.Node] {
 	return func(yield func(*html.Node) bool) {
