@@ -1028,6 +1028,13 @@ var selectorTests = []selectorTest{
 		},
 	},
 	{
+		`<input id="1"><svg><input id="2"/><select id="3"></select></svg><math><button id="4"></button></math>`,
+		":input",
+		[]string{
+			`<input id="1"/>`,
+		},
+	},
+	{
 		`<html><head><link href="x"></head><body><a href="x"></a><area href="x"><input></body></html>`,
 		":enabled",
 		[]string{

@@ -391,7 +391,9 @@ type inputPseudoClassSelector struct {
 
 // Matches input, select, textarea and button elements.
 func (s inputPseudoClassSelector) Match(n *html.Node) bool {
-	return n.Type == html.ElementNode && (n.Data == "input" || n.Data == "select" || n.Data == "textarea" || n.Data == "button")
+	// Only HTML elements are form controls: an svg or math element named
+	// input or select is not.
+	return n.Type == html.ElementNode && n.Namespace == "" && (n.Data == "input" || n.Data == "select" || n.Data == "textarea" || n.Data == "button")
 }
 
 type emptyElementPseudoClassSelector struct {
@@ -524,6 +526,9 @@ func optionDisabled(n *html.Node) bool {
 		return false
 	}
 	for p := n.Parent; p != nil; p = p.Parent {
+		if p.Namespace != "" {
+			continue
+		}
 		switch p.DataAtom {
 		case atom.Select, atom.Hr, atom.Datalist, atom.Option:
 			return false
@@ -540,6 +545,9 @@ func optionDisabled(n *html.Node) bool {
 func nearestSelect(n *html.Node) *html.Node {
 	inOptgroup := false
 	for p := n.Parent; p != nil; p = p.Parent {
+		if p.Namespace != "" {
+			continue
+		}
 		switch p.DataAtom {
 		case atom.Select:
 			return p
@@ -564,7 +572,7 @@ func inDisabledSelect(n *html.Node) bool {
 
 func hasLegendInPreviousSiblings(n *html.Node) bool {
 	for s := n.PrevSibling; s != nil; s = s.PrevSibling {
-		if s.DataAtom == atom.Legend {
+		if s.Namespace == "" && s.DataAtom == atom.Legend {
 			return true
 		}
 	}
@@ -575,8 +583,8 @@ func inDisabledFieldset(n *html.Node) bool {
 	if n.Parent == nil {
 		return false
 	}
-	if n.Parent.DataAtom == atom.Fieldset && hasAttr(n.Parent, "disabled") &&
-		(n.DataAtom != atom.Legend || hasLegendInPreviousSiblings(n)) {
+	if n.Parent.Namespace == "" && n.Parent.DataAtom == atom.Fieldset && hasAttr(n.Parent, "disabled") &&
+		(n.Namespace != "" || n.DataAtom != atom.Legend || hasLegendInPreviousSiblings(n)) {
 		return true
 	}
 	return inDisabledFieldset(n.Parent)
@@ -611,7 +619,7 @@ func optionsInSelectElement(s *html.Node) iter.Seq[*html.Node] {
 		inOptgroup := false
 		n := s.FirstChild
 		for n != nil {
-			if n.Type == html.ElementNode {
+			if n.Type == html.ElementNode && n.Namespace == "" {
 				switch n.Data {
 				case "option":
 					if !yield(n) {
@@ -634,6 +642,11 @@ func optionsInSelectElement(s *html.Node) iter.Seq[*html.Node] {
 					stack = append(stack, n)
 					n = n.FirstChild
 				}
+			} else if n.Type == html.ElementNode {
+				// A foreign element (svg, math) is not an option or
+				// optgroup, but HTML options below it still count.
+				stack = append(stack, n)
+				n = n.FirstChild
 			} else {
 				n = n.NextSibling
 			}
@@ -641,7 +654,7 @@ func optionsInSelectElement(s *html.Node) iter.Seq[*html.Node] {
 			for n == nil && len(stack) > 0 {
 				popped := stack[len(stack)-1]
 				stack = stack[:len(stack)-1]
-				if popped.DataAtom == atom.Optgroup {
+				if popped.Namespace == "" && popped.DataAtom == atom.Optgroup {
 					inOptgroup = false
 				}
 				n = popped.NextSibling
