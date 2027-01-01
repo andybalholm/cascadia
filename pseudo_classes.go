@@ -475,7 +475,9 @@ type enabledPseudoClassSelector struct {
 }
 
 func (s enabledPseudoClassSelector) Match(n *html.Node) bool {
-	if n.Type != html.ElementNode {
+	// Only HTML elements are form controls: an svg or math element named
+	// input or select is not.
+	if n.Type != html.ElementNode || n.Namespace != "" {
 		return false
 	}
 	switch n.DataAtom {
@@ -494,7 +496,9 @@ type disabledPseudoClassSelector struct {
 }
 
 func (s disabledPseudoClassSelector) Match(n *html.Node) bool {
-	if n.Type != html.ElementNode {
+	// Only HTML elements are form controls: an svg or math element named
+	// input or select is not.
+	if n.Type != html.ElementNode || n.Namespace != "" {
 		return false
 	}
 	switch n.DataAtom {
@@ -583,7 +587,9 @@ type checkedPseudoClassSelector struct {
 }
 
 func (s checkedPseudoClassSelector) Match(n *html.Node) bool {
-	if n.Type != html.ElementNode {
+	// Only HTML elements are form controls: an svg or math element named
+	// input or select is not.
+	if n.Type != html.ElementNode || n.Namespace != "" {
 		return false
 	}
 	switch n.DataAtom {

@@ -1007,6 +1007,27 @@ var selectorTests = []selectorTest{
 		[]string{`<option>A</option>`, `<option disabled="">B</option>`},
 	},
 	{
+		`<input id="1"><svg><input id="2"/><select id="3"></select></svg><math><button id="4"></button></math>`,
+		":enabled",
+		[]string{
+			`<input id="1"/>`,
+		},
+	},
+	{
+		`<input id="1" disabled><svg><input id="2" disabled/><fieldset id="3" disabled></fieldset></svg>`,
+		":disabled",
+		[]string{
+			`<input id="1" disabled=""/>`,
+		},
+	},
+	{
+		`<input id="1" type="checkbox" checked><svg><input id="2" type="checkbox" checked/></svg>`,
+		":checked",
+		[]string{
+			`<input id="1" type="checkbox" checked=""/>`,
+		},
+	},
+	{
 		`<html><head><link href="x"></head><body><a href="x"></a><area href="x"><input></body></html>`,
 		":enabled",
 		[]string{
