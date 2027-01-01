@@ -283,17 +283,59 @@ type nthPseudoClassSelector struct {
 }
 
 func (s nthPseudoClassSelector) Match(n *html.Node) bool {
-	if s.of != nil {
-		return nthOfMatch(s.a, s.b, s.last, s.of, n)
+	var of Matcher
+	switch {
+	case s.of != nil:
+		of = s.of
+	case s.ofType:
+		of = tagAndNamespace{
+			tag:       n.Data,
+			namespace: n.Namespace,
+		}
+	default:
+		of = alwaysMatch{}
 	}
-	if s.a == 0 {
-		if s.last {
-			return simpleNthLastChildMatch(s.b, s.ofType, n)
-		} else {
-			return simpleNthChildMatch(s.b, s.ofType, n)
+
+	if n.Type != html.ElementNode || !of.Match(n) {
+		return false
+	}
+
+	i := 0
+
+	if s.last {
+		for c := n; c != nil; c = c.NextSibling {
+			if c.Type == html.ElementNode && of.Match(c) {
+				i++
+			}
+		}
+	} else {
+		for c := n; c != nil; c = c.PrevSibling {
+			if c.Type == html.ElementNode && of.Match(c) {
+				i++
+			}
 		}
 	}
-	return nthChildMatch(s.a, s.b, s.last, s.ofType, n)
+
+	i -= s.b
+	if s.a == 0 {
+		return i == 0
+	}
+	return i%s.a == 0 && i/s.a >= 0
+}
+
+type tagAndNamespace struct {
+	tag       string
+	namespace string
+}
+
+func (t tagAndNamespace) Match(n *html.Node) bool {
+	return n.Data == t.tag && n.Namespace == t.namespace
+}
+
+type alwaysMatch struct{}
+
+func (alwaysMatch) Match(n *html.Node) bool {
+	return true
 }
 
 // Specificity returns the specificity of a pseudo-class plus that of the
@@ -313,135 +355,6 @@ func (s nthPseudoClassSelector) Specificity() Specificity {
 	return max
 }
 
-// nthOfMatch implements :nth-child(an+b of S) and, if last is true,
-// :nth-last-child(an+b of S): n must match S and be the an+b-th sibling
-// among those that match S.
-func nthOfMatch(a, b int, last bool, of SelectorGroup, n *html.Node) bool {
-	if n.Type != html.ElementNode || !of.Match(n) {
-		return false
-	}
-
-	i := 0
-	if last {
-		for c := n; c != nil; c = c.NextSibling {
-			if c.Type == html.ElementNode && of.Match(c) {
-				i++
-			}
-		}
-	} else {
-		for c := n; c != nil; c = c.PrevSibling {
-			if c.Type == html.ElementNode && of.Match(c) {
-				i++
-			}
-		}
-	}
-
-	i -= b
-	if a == 0 {
-		return i == 0
-	}
-	return i%a == 0 && i/a >= 0
-}
-
-// siblingBounds returns the first and last of n's inclusive siblings.
-// An element without a parent is its own only inclusive sibling.
-// https://www.w3.org/TR/selectors-4/#child-index
-func siblingBounds(n *html.Node) (first, last *html.Node) {
-	if n.Parent == nil {
-		return n, n
-	}
-	return n.Parent.FirstChild, n.Parent.LastChild
-}
-
-// nthChildMatch implements :nth-child(an+b).
-// If last is true, implements :nth-last-child instead.
-// If ofType is true, implements :nth-of-type instead.
-func nthChildMatch(a, b int, last, ofType bool, n *html.Node) bool {
-	if n.Type != html.ElementNode {
-		return false
-	}
-
-	first, _ := siblingBounds(n)
-	i := -1
-	count := 0
-	for c := first; c != nil; c = c.NextSibling {
-		if (c.Type != html.ElementNode) || (ofType && (c.Data != n.Data || c.Namespace != n.Namespace)) {
-			continue
-		}
-		count++
-		if c == n {
-			i = count
-			if !last {
-				break
-			}
-		}
-	}
-
-	if i == -1 {
-		// This shouldn't happen, since n should always be one of its parent's children.
-		return false
-	}
-
-	if last {
-		i = count - i + 1
-	}
-
-	i -= b
-	if a == 0 {
-		return i == 0
-	}
-
-	return i%a == 0 && i/a >= 0
-}
-
-// simpleNthChildMatch implements :nth-child(b).
-// If ofType is true, implements :nth-of-type instead.
-func simpleNthChildMatch(b int, ofType bool, n *html.Node) bool {
-	if n.Type != html.ElementNode {
-		return false
-	}
-
-	first, _ := siblingBounds(n)
-	count := 0
-	for c := first; c != nil; c = c.NextSibling {
-		if c.Type != html.ElementNode || (ofType && (c.Data != n.Data || c.Namespace != n.Namespace)) {
-			continue
-		}
-		count++
-		if c == n {
-			return count == b
-		}
-		if count >= b {
-			return false
-		}
-	}
-	return false
-}
-
-// simpleNthLastChildMatch implements :nth-last-child(b).
-// If ofType is true, implements :nth-last-of-type instead.
-func simpleNthLastChildMatch(b int, ofType bool, n *html.Node) bool {
-	if n.Type != html.ElementNode {
-		return false
-	}
-
-	_, last := siblingBounds(n)
-	count := 0
-	for c := last; c != nil; c = c.PrevSibling {
-		if c.Type != html.ElementNode || (ofType && (c.Data != n.Data || c.Namespace != n.Namespace)) {
-			continue
-		}
-		count++
-		if c == n {
-			return count == b
-		}
-		if count >= b {
-			return false
-		}
-	}
-	return false
-}
-
 type onlyChildPseudoClassSelector struct {
 	abstractPseudoClass
 	ofType bool
@@ -454,19 +367,22 @@ func (s onlyChildPseudoClassSelector) Match(n *html.Node) bool {
 		return false
 	}
 
-	first, _ := siblingBounds(n)
-	count := 0
-	for c := first; c != nil; c = c.NextSibling {
-		if (c.Type != html.ElementNode) || (s.ofType && (c.Data != n.Data || c.Namespace != n.Namespace)) {
-			continue
+	for c := n.NextSibling; c != nil; c = c.NextSibling {
+		if c.Type == html.ElementNode {
+			if !s.ofType || c.Data == n.Data && c.Namespace == n.Namespace {
+				return false
+			}
 		}
-		count++
-		if count > 1 {
-			return false
+	}
+	for c := n.PrevSibling; c != nil; c = c.PrevSibling {
+		if c.Type == html.ElementNode {
+			if !s.ofType || c.Data == n.Data && c.Namespace == n.Namespace {
+				return false
+			}
 		}
 	}
 
-	return count == 1
+	return true
 }
 
 type inputPseudoClassSelector struct {
