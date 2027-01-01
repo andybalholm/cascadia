@@ -138,6 +138,8 @@ func TestParseRegexBrackets(t *testing.T) {
 		{`([[:digit:]]\))`, "1)", ":)"},
 		{`[\])]`, "]", `\`},
 		{`\[a]`, "[a]", "a]"}, // the closing bracket is a literal
+		{`\[a\[b]`, "[a[b]", "[a[b"},
+		{`\[a\[b]c`, "[a[b]c", "[a[b]"},
 		{`^\[`, "[a", "a["},
 		{`\[[^\]]`, "[a", "[]"},
 	} {
