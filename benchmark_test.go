@@ -51,3 +51,15 @@ func BenchmarkMatchAll(b *testing.B) {
 	}
 	_ = matches
 }
+
+func BenchmarkNthSiblings(b *testing.B) {
+	doc := MustParseHTML("<ul>" + strings.Repeat("<li class=a></li>", 1000) + "</ul>")
+	for _, selector := range []string{"li:first-child", "li:nth-last-child(3)", "li:nth-child(-n+5 of .a)", "li:nth-child(odd)"} {
+		b.Run(selector, func(b *testing.B) {
+			s := MustCompile(selector)
+			for b.Loop() {
+				QueryAll(doc, s)
+			}
+		})
+	}
+}

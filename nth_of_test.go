@@ -105,3 +105,36 @@ func TestNthOfInvalid(t *testing.T) {
 		}
 	}
 }
+
+type countingSelector struct {
+	Sel
+	calls int
+}
+
+func (s *countingSelector) Match(n *html.Node) bool {
+	s.calls++
+	return s.Sel.Match(n)
+}
+
+func TestBoundedNthStopsAfterLastPossibleMatch(t *testing.T) {
+	doc := MustParseHTML("<ul>" + strings.Repeat("<li></li> <li class=a></li>", 20) + "</ul>")
+	items := QueryAll(doc, MustCompile(".a"))
+	sel, err := Parse(".a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, last := range []bool{false, true} {
+		for _, a := range []int{0, -1} {
+			filter := &countingSelector{Sel: sel}
+			s := nthPseudoClassSelector{a: a, b: 2, last: last, of: SelectorGroup{filter}}
+			if s.Match(items[10]) {
+				t.Errorf("a=%d last=%v: unexpected match", a, last)
+			}
+			// The subject and two more matching siblings, with one
+			// non-matching element between each pair.
+			if filter.calls > 5 {
+				t.Errorf("a=%d last=%v: checked %d elements, want at most 5", a, last, filter.calls)
+			}
+		}
+	}
+}
