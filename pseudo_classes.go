@@ -300,14 +300,13 @@ func (s nthPseudoClassSelector) Match(n *html.Node) bool {
 		return false
 	}
 
-	// The subject already matched. For An+B with A <= 0, no index
-	// greater than B can match, even if there are more siblings.
-	i := 1
+	i := 1 // The subject already matched.
 
 	if s.last {
 		for c := n.NextSibling; c != nil; c = c.NextSibling {
 			if c.Type == html.ElementNode && of.Match(c) {
 				i++
+				// For An+B with A <= 0, no index greater than B can match.
 				if s.a <= 0 && i > s.b {
 					return false
 				}
