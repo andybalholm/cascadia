@@ -354,7 +354,7 @@ func (t attrSelector) Match(n *html.Node) bool {
 // the real attribute is the attribute value found in the code parsed
 func matchInsensitiveValue(userAttr string, realAttr string, ignoreCase bool) bool {
 	if ignoreCase {
-		return toLowerASCII(userAttr) == toLowerASCII(realAttr)
+		return equalFoldASCII(userAttr, realAttr)
 	}
 	return userAttr == realAttr
 
@@ -442,7 +442,7 @@ func attributePrefixMatch(key, val string, n *html.Node, ignoreCase bool) bool {
 	return matchAttribute(n, key,
 		func(s string) bool {
 			if ignoreCase {
-				return strings.HasPrefix(toLowerASCII(s), toLowerASCII(val))
+				return len(s) >= len(val) && equalFoldASCII(s[:len(val)], val)
 			}
 			return strings.HasPrefix(s, val)
 		})
@@ -457,7 +457,7 @@ func attributeSuffixMatch(key, val string, n *html.Node, ignoreCase bool) bool {
 	return matchAttribute(n, key,
 		func(s string) bool {
 			if ignoreCase {
-				return strings.HasSuffix(toLowerASCII(s), toLowerASCII(val))
+				return len(s) >= len(val) && equalFoldASCII(s[len(s)-len(val):], val)
 			}
 			return strings.HasSuffix(s, val)
 		})

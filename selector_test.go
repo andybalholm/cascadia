@@ -1515,6 +1515,7 @@ func TestAttributeCaseFlagIsASCIIOnly(t *testing.T) {
 			want           bool
 		}{
 			{"ABC", "abc", true},
+			{"AB", "abc", false},
 			{"Ä", "ä", false},
 			{"K", "k", false},
 			{"ÄBC", "Äbc", true},

@@ -63,3 +63,18 @@ func BenchmarkNthSiblings(b *testing.B) {
 		})
 	}
 }
+
+func BenchmarkAttributeValue(b *testing.B) {
+	n := &html.Node{Type: html.ElementNode, Attr: []html.Attribute{
+		{Key: "type", Val: "TeXt"},
+		{Key: "href", Val: "HTTPS://example.org/" + strings.Repeat("Dir/", 32) + "File.PDF"},
+	}}
+	for _, selector := range []string{`[type=text]`, `[href^="https:" i]`, `[href$=".pdf" i]`, `[href$=".PDF" s]`} {
+		b.Run(selector, func(b *testing.B) {
+			s := MustCompile(selector)
+			for b.Loop() {
+				s.Match(n)
+			}
+		})
+	}
+}
