@@ -866,6 +866,10 @@ func (p *parser) parsePseudoclassSelector() (out Sel, pseudoElement string, err 
 		out = disabledPseudoClassSelector{}
 	case "checked":
 		out = checkedPseudoClassSelector{}
+	case "required":
+		out = requiredPseudoClassSelector{}
+	case "optional":
+		out = requiredPseudoClassSelector{optional: true}
 	case "visited", "hover", "active", "focus", "focus-visible", "focus-within", "target":
 		// Not applicable in a static context: never match.
 		out = neverMatchSelector{value: ":" + name}

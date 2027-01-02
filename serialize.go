@@ -209,6 +209,13 @@ func (c checkedPseudoClassSelector) String() string {
 	return ":checked"
 }
 
+func (c requiredPseudoClassSelector) String() string {
+	if c.optional {
+		return ":optional"
+	}
+	return ":required"
+}
+
 func (c compoundSelector) String() string {
 	if len(c.selectors) == 0 && c.pseudoElement == "" {
 		return "*"
