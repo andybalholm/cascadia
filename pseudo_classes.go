@@ -445,7 +445,7 @@ func (s rootPseudoClassSelector) Match(n *html.Node) bool {
 }
 
 func hasAttr(n *html.Node, attr string) bool {
-	return matchAttribute(n, attr, func(string) bool { return true })
+	return matchAttributeInAnyNamespace(n, attr, func(string) bool { return true })
 }
 
 type linkPseudoClassSelector struct {
@@ -469,7 +469,7 @@ func (s langPseudoClassSelector) Match(n *html.Node) bool {
 	if n.Type != html.ElementNode {
 		return false
 	}
-	own := matchAttribute(n, "lang", func(val string) bool {
+	own := matchAttributeInAnyNamespace(n, "lang", func(val string) bool {
 		val = toLowerASCII(val)
 		return val == s.lang || strings.HasPrefix(val, s.lang+"-")
 	})

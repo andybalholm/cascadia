@@ -360,8 +360,22 @@ func matchInsensitiveValue(userAttr string, realAttr string, ignoreCase bool) bo
 
 }
 
-// matches elements where the attribute named key satisifes the function f.
+// Unqualified attribute selectors only match attributes in no namespace.
+// https://www.w3.org/TR/selectors-4/#attrnmsp
 func matchAttribute(n *html.Node, key string, f func(string) bool) bool {
+	if n.Type != html.ElementNode {
+		return false
+	}
+	for _, a := range n.Attr {
+		if a.Namespace == "" && matchAttrKey(n, a, key) && f(a.Val) {
+			return true
+		}
+	}
+	return false
+}
+
+// Pseudo-classes such as :link and :lang also inspect xlink:href and xml:lang.
+func matchAttributeInAnyNamespace(n *html.Node, key string, f func(string) bool) bool {
 	if n.Type != html.ElementNode {
 		return false
 	}
@@ -385,15 +399,9 @@ func matchAttrKey(n *html.Node, a html.Attribute, key string) bool {
 // attributeNotEqualMatch matches elements where
 // the attribute named key does not have the value val.
 func attributeNotEqualMatch(key, val string, n *html.Node, ignoreCase bool) bool {
-	if n.Type != html.ElementNode {
-		return false
-	}
-	for _, a := range n.Attr {
-		if matchAttrKey(n, a, key) && matchInsensitiveValue(a.Val, val, ignoreCase) {
-			return false
-		}
-	}
-	return true
+	return n.Type == html.ElementNode && !matchAttribute(n, key, func(s string) bool {
+		return matchInsensitiveValue(s, val, ignoreCase)
+	})
 }
 
 // returns true if s is a whitespace-separated list that includes val.
