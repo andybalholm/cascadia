@@ -363,18 +363,23 @@ func matchInsensitiveValue(userAttr string, realAttr string, ignoreCase bool) bo
 // Unqualified attribute selectors only match attributes in no namespace.
 // https://www.w3.org/TR/selectors-4/#attrnmsp
 func matchAttribute(n *html.Node, key string, f func(string) bool) bool {
-	return matchAttributeNS(n, key, false, f)
-}
-
-// Pseudo-classes such as :link and :lang also inspect xlink:href and xml:lang.
-func matchAttributeNS(n *html.Node, key string, anyNamespace bool, f func(string) bool) bool {
 	if n.Type != html.ElementNode {
 		return false
 	}
 	for _, a := range n.Attr {
-		if !anyNamespace && a.Namespace != "" {
-			continue
+		if a.Namespace == "" && matchAttrKey(n, a, key) && f(a.Val) {
+			return true
 		}
+	}
+	return false
+}
+
+// Pseudo-classes such as :link and :lang also inspect xlink:href and xml:lang.
+func matchAttributeInAnyNamespace(n *html.Node, key string, f func(string) bool) bool {
+	if n.Type != html.ElementNode {
+		return false
+	}
+	for _, a := range n.Attr {
 		if matchAttrKey(n, a, key) && f(a.Val) {
 			return true
 		}
